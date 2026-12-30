@@ -102,8 +102,11 @@ async function main() {
     fs.writeFileSync(path.join(quotaDir, 'snapshot.enc.json'), JSON.stringify(encrypted, null, 2) + '\n');
 
     if (WITH_HTML) {
-      const srcHtml = path.join(__dirname, 'quota-remote.html');
-      fs.copyFileSync(srcHtml, path.join(quotaDir, 'index.html'));
+      fs.copyFileSync(path.join(__dirname, 'quota-remote.html'), path.join(quotaDir, 'index.html'));
+      const bgSrc = path.join(__dirname, 'mountain-ridge-bg.jpg');
+      if (fs.existsSync(bgSrc)) {
+        fs.copyFileSync(bgSrc, path.join(quotaDir, 'mountain-ridge-bg.jpg'));
+      }
     }
 
     git(tmpDir, ['add', 'quota/']);

@@ -662,6 +662,15 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === '/mountain-ridge-bg.jpg') {
+      const bgPath = path.join(__dirname, 'mountain-ridge-bg.jpg');
+      if (fs.existsSync(bgPath)) {
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
+        res.end(fs.readFileSync(bgPath));
+        return;
+      }
+    }
+
     if (pathname === '/icon.svg') {
       const iconPath = path.join(__dirname, 'icon.svg');
       if (fs.existsSync(iconPath)) {
