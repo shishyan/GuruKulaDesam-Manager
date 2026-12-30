@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GuruKulaDesam Manager</title>
+  <style>
+    :root {
+      --bg: #0a0b12;
+      --surface: #121422;
+      --surface-2: #191d30;
+      --border: #262c47;
+      --text: #f3f4ff;
+      --muted: #98a0be;
+      --gold: #f5b942;
+      --gold-soft: rgba(245, 185, 66, 0.14);
+      --indigo: #7c6df2;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(900px 380px at 15% -80px, rgba(124, 109, 242, 0.16), transparent 65%),
+        radial-gradient(700px 340px at 85% -60px, rgba(245, 185, 66, 0.12), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    button { font-family: inherit; cursor: pointer; }
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 22px 48px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 22px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+    .logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #f5b942, #c97a16);
+      color: #140f04;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      box-shadow: 0 6px 20px rgba(245, 185, 66, 0.25);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 21px;
+      letter-spacing: -0.02em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .pill-green { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+    .pill-amber { background: rgba(251, 191, 36, 0.14); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.35); }
+    .pill-gold { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(245, 185, 66, 0.35); }
+    .pill-red { background: rgba(248, 113, 113, 0.14); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.35); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 15px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: #46507d; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-gold {
+      background: linear-gradient(135deg, #f5b942, #d98a1c);
+      border-color: transparent;
+      color: #161004;
+    }
+    .btn-gold:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 8px; }
+
+    /* Banners */
+    .banner {
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .banner-warn { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.35); }
+    .banner-ok { background: rgba(52, 211, 153, 0.09); border-color: rgba(52, 211, 153, 0.35); }
+    .hidden { display: none !important; }
+
+    /* Summary Strip */
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 18px;
+    }
+    .stat-label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-val { font-size: 17px; font-weight: 700; margin-top: 6px; word-break: break-word; }
+    .stat-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    /* Account Cards Grid */
+    .accounts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 18px;
+    }
+    @media (max-width: 560px) {
+      .accounts-grid { grid-template-columns: 1fr; }
+    }
+    .acct-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .acct-card.is-active {
+      border-color: rgba(52, 211, 153, 0.55);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.16);
+    }
+    .acct-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .acct-id {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      object-fit: cover;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+    .acct-email {
+      font-weight: 700;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .acct-name {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Quota Groups */
+    .quota-block {
+      background: #0d101c;
+      border: 1px solid rgba(38, 44, 71, 0.8);
+      border-radius: 11px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .quota-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #dbe2ff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .meter-row { display: flex; flex-direction: column; gap: 4px; }
+    .meter-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+    }
+    .meter-lbl { color: var(--muted); }
+    .meter-pct { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 700; }
+    .meter-track {
+      height: 8px;
+      background: #1b2035;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+    .fill-high { background: linear-gradient(90deg, #10b981, #34d399); }
+    .fill-mid { background: linear-gradient(90deg, #d97706, #fbbf24); }
+    .fill-low { background: linear-gradient(90deg, #dc2626, #f87171); }
+    .reset-text { font-size: 11px; color: var(--muted); }
+
+    .switch-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(38, 44, 71, 0.65);
+    }
+
+    footer {
+      margin-top: 32px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .bridge-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .bridge-inline input {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 8px;
+      color: var(--text);
+      font-size: 12px;
+      width: 190px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">GKD</div>
+        <div>
+          <h1>GuruKulaDesam Manager</h1>
+          <p>Manual Account Switcher &amp; Live 5-Hour / Weekly Quota Monitor</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="statusPill" class="pill pill-amber">Connecting...</span>
+        <button id="refreshBtn" class="btn">↻ Refresh Quotas</button>
+        <button id="addBtn" class="btn btn-gold">+ Add Account</button>
+      </div>
+    </header>
+
+    <div id="offlineBanner" class="banner banner-warn hidden">
+      <div>
+        <strong>Local server offline:</strong> Run <code>gkd-manager</code> on your Linux machine, or open <a href="http://127.0.0.1:47890/"><strong>http://127.0.0.1:47890/</strong></a> directly.
+      </div>
+      <button id="retryBtn" class="btn btn-sm">Retry Connection</button>
+    </div>
+
+    <div id="toastBanner" class="banner banner-ok hidden">
+      <div id="toastText"></div>
+      <a id="oauthOpenBtn" class="btn btn-gold btn-sm hidden" href="#" target="_blank" rel="noreferrer">Open Google Sign-In ↗</a>
+    </div>
+
+    <section class="summary">
+      <div class="stat-card">
+        <div class="stat-label">Connected Accounts</div>
+        <div class="stat-val" id="sumCount">—</div>
+        <div class="stat-sub" id="sumChecked">Waiting for live data...</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Best Gemini Quota Now</div>
+        <div class="stat-val" id="sumBestGemini">—</div>
+        <div class="stat-sub" id="sumBestGeminiSub">Highest 5h &amp; weekly remaining</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Best Claude Quota Now</div>
+        <div class="stat-val" id="sumBestClaude">—</div>
+        <div class="stat-sub" id="sumBestClaudeSub">Highest 5h &amp; weekly remaining</div>
+      </div>
+    </section>
+
+    <section id="accountsGrid" class="accounts-grid"></section>
+
+    <footer>
+      <div>GuruKulaDesam Manager · Direct manual switching only (no proxy gateway)</div>
+      <div class="bridge-inline">
+        <span>Local Server:</span>
+        <input id="serverUrlInput" type="text" value="http://127.0.0.1:47890" />
+        <button id="saveUrlBtn" class="btn btn-sm">Connect</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    let serverUrl =
+      location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+        ? location.origin
+        : (localStorage.getItem('gkd_manager_url') || 'http://127.0.0.1:47890');
+    document.getElementById('serverUrlInput').value = serverUrl;
+
+    function fillClass(pct) {
+      if (pct >= 50) return 'fill-high';
+      if (pct >= 20) return 'fill-mid';
+      return 'fill-low';
+    }
+
+    function formatReset(iso, note) {
+      if (iso) {
+        const diffMs = new Date(iso).getTime() - Date.now();
+        if (Number.isFinite(diffMs) && diffMs > 0) {
+          const mins = Math.round(diffMs / 60000);
+          const days = Math.floor(mins / 1440);
+          const hrs = Math.floor((mins % 1440) / 60);
+          const remMins = mins % 60;
+          const parts = [];
+          if (days > 0) parts.push(`${days}d`);
+          if (hrs > 0) parts.push(`${hrs}h`);
+          if (days === 0 && remMins > 0) parts.push(`${remMins}m`);
+          return `Resets in ${parts.join(' ') || '<1m'} (${new Date(iso).toLocaleString()})`;
+        }
+      }
+      return note || 'Ready';
+    }
+
+    function renderMeter(label, bucket) {
+      if (!bucket) return '';
+      const pct = Math.max(0, Math.min(100, Number(bucket.pct) || 0));
+      return `
+        <div class="meter-row">
+          <div class="meter-meta">
+            <span class="meter-lbl">${label}</span>
+            <span class="meter-pct">${pct.toFixed(1)}%</span>
+          </div>
+          <div class="meter-track">
+            <div class="meter-fill ${fillClass(pct)}" style="width:${pct}%"></div>
+          </div>
+          ${pct < 100 ? `<div class="reset-text">${esc(formatReset(bucket.resetTime, bucket.note))}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function scoreGroup(account, keyword) {
+      const g = (account.quotaGroups || []).find((x) => (x.name || '').toLowerCase().includes(keyword));
+      if (!g) return -1;
+      const h5 = g.fiveHour ? g.fiveHour.pct : 100;
+      const wk = g.weekly ? g.weekly.pct : 100;
+      return h5 * 0.65 + wk * 0.35;
+    }
+
+    function renderAccounts(payload) {
+      const list = payload?.accounts || [];
+      document.getElementById('sumCount').textContent = `${list.length} Account${list.length === 1 ? '' : 's'}`;
+      document.getElementById('sumChecked').textContent = `Updated ${new Date(payload.checkedAt || Date.now()).toLocaleTimeString()}`;
+
+      if (list.length > 0) {
+        const bestGem = [...list].sort((a, b) => scoreGroup(b, 'gemini') - scoreGroup(a, 'gemini'))[0];
+        const gemG = (bestGem.quotaGroups || []).find((g) => g.name.toLowerCase().includes('gemini'));
+        document.getElementById('sumBestGemini').textContent = bestGem.email;
+        document.getElementById('sumBestGeminiSub').textContent = gemG
+          ? `5h: ${gemG.fiveHour?.pct ?? 100}% · Weekly: ${gemG.weekly?.pct ?? 100}%`
+          : 'Ready';
+
+        const bestCl = [...list].sort((a, b) => scoreGroup(b, 'claude') - scoreGroup(a, 'claude'))[0];
+        const clG = (bestCl.quotaGroups || []).find((g) => g.name.toLowerCase().includes('claude'));
+        document.getElementById('sumBestClaude').textContent = bestCl.email;
+        document.getElementById('sumBestClaudeSub').textContent = clG
+          ? `5h: ${clG.fiveHour?.pct ?? 100}% · Weekly: ${clG.weekly?.pct ?? 100}%`
+          : 'Ready';
+      }
+
+      const grid = document.getElementById('accountsGrid');
+      if (list.length === 0) {
+        grid.innerHTML = `
+          <div class="acct-card" style="grid-column:1/-1;border-style:dashed;">
+            <div class="acct-email">No accounts connected yet</div>
+            <div class="acct-name">Click <strong>+ Add Account</strong> above to sign in with Google.</div>
+          </div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((a) => {
+        const activeBadges = [
+          a.isActiveClassic ? '<span class="pill pill-green">Active: Classic</span>' : '',
+          a.isActiveIde ? '<span class="pill pill-green">Active: IDE</span>' : '',
+          a.isActiveAgy ? '<span class="pill pill-green">Active: CLI</span>' : '',
+          a.isForbidden ? '<span class="pill pill-red">Restricted</span>' : '',
+        ].filter(Boolean).join(' ');
+
+        const anyActive = a.isActiveClassic || a.isActiveIde || a.isActiveAgy;
+        const avatarHtml = a.avatarUrl
+          ? `<img class="avatar" src="${esc(a.avatarUrl)}" alt="" referrerpolicy="no-referrer" />`
+          : `<div class="avatar">${esc((a.email || '?')[0].toUpperCase())}</div>`;
+
+        const groupsHtml = (a.quotaGroups || []).map((g) => `
+          <div class="quota-block">
+            <div class="quota-title">
+              <span>${esc(g.name)}</span>
+            </div>
+            ${renderMeter('5-Hour Window', g.fiveHour)}
+            ${renderMeter('Weekly Window', g.weekly)}
+          </div>
+        `).join('');
+
+        return `
+          <article class="acct-card ${anyActive ? 'is-active' : ''}">
+            <div class="acct-top">
+              <div class="acct-id">
+                ${avatarHtml}
+                <div style="min-width:0;">
+                  <div class="acct-email">${esc(a.email)}</div>
+                  ${a.name ? `<div class="acct-name">${esc(a.name)}</div>` : ''}
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">
+                ${activeBadges}
+              </div>
+            </div>
+
+            ${groupsHtml || '<div class="acct-name">No quota details returned yet. Click Refresh Quotas.</div>'}
+
+            <div class="switch-bar">
+              <button class="btn btn-gold btn-sm" onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'classic')">Switch Classic</button>
+              <button class="btn btn-sm" onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'ide')">Switch IDE</button>
+              <button class="btn btn-sm" onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'agy')">Switch CLI</button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function showToast(html, authUrl = null) {
+      const b = document.getElementById('toastBanner');
+      const t = document.getElementById('toastText');
+      const a = document.getElementById('oauthOpenBtn');
+      b.classList.remove('hidden');
+      t.innerHTML = html;
+      if (authUrl) {
+        a.href = authUrl;
+        a.classList.remove('hidden');
+      } else {
+        a.classList.add('hidden');
+      }
+    }
+
+    async function switchAcct(btn, accountId, email, target) {
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Switching...';
+      try {
+        const res = await fetch(`${serverUrl}/api/accounts/switch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accountId, target }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast(`<strong>Switched ${esc(target.toUpperCase())}</strong> to <strong>${esc(email)}</strong>.`);
+          await loadData();
+        } else {
+          showToast(`<strong>Switch failed:</strong> ${esc(data.message || data.error || 'Unknown error')}`);
+        }
+      } catch (err) {
+        showToast(`<strong>Switch error:</strong> ${esc(err.message)}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+    window.switchAcct = switchAcct;
+
+    let pollTimer = null;
+    async function addAccount() {
+      showToast('Starting Google OAuth sign-in...');
+      try {
+        const res = await fetch(`${serverUrl}/api/accounts/login`, { method: 'POST' });
+        const data = await res.json();
+        if (!data.ok || !data.authUrl) {
+          showToast(`<strong>Could not start sign-in:</strong> ${esc(data.error || 'Check local server.')}`);
+          return;
+        }
+        showToast('<strong>Google Sign-In Ready:</strong> Complete login in the opened tab — quotas will refresh automatically.', data.authUrl);
+        window.open(data.authUrl, '_blank', 'noopener,noreferrer');
+
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(async () => {
+          try {
+            const st = await fetch(`${serverUrl}/api/accounts/login/status`).then((r) => r.json());
+            if (st.state === 'succeeded') {
+              clearInterval(pollTimer);
+              pollTimer = null;
+              showToast(`<strong>Account added:</strong> ${esc(st.email || 'Google account')}`);
+              await loadData();
+            } else if (st.state === 'failed') {
+              clearInterval(pollTimer);
+              pollTimer = null;
+              showToast(`<strong>Sign-in did not complete:</strong> ${esc(st.error || 'Cancelled')}`);
+            }
+          } catch {
+            // ignore
+          }
+        }, 1500);
+      } catch (err) {
+        showToast(`<strong>Server unreachable:</strong> ${esc(err.message)}`);
+      }
+    }
+
+    async function loadData() {
+      serverUrl = document.getElementById('serverUrlInput').value.trim().replace(/\/+$/, '');
+      localStorage.setItem('gkd_manager_url', serverUrl);
+      const pill = document.getElementById('statusPill');
+      pill.className = 'pill pill-amber';
+      pill.textContent = 'Refreshing...';
+
+      try {
+        const h = await fetch(`${serverUrl}/api/health`, { signal: AbortSignal.timeout(4000) });
+        if (!h.ok) throw new Error('HTTP ' + h.status);
+        const data = await fetch(`${serverUrl}/api/accounts`).then((r) => r.json());
+        pill.className = 'pill pill-green';
+        pill.textContent = 'Live';
+        document.getElementById('offlineBanner').classList.add('hidden');
+        renderAccounts(data);
+      } catch {
+        pill.className = 'pill pill-amber';
+        pill.textContent = 'Offline';
+        document.getElementById('offlineBanner').classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', loadData);
+    document.getElementById('retryBtn').addEventListener('click', loadData);
+    document.getElementById('saveUrlBtn').addEventListener('click', loadData);
+    document.getElementById('addBtn').addEventListener('click', addAccount);
+
+    loadData();
+    setInterval(loadData, 60_000);
+  </script>
+</body>
+</html>
