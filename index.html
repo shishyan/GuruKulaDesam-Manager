@@ -4,17 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GuruKulaDesam Manager</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <style>
     :root {
       --bg: #0a0b12;
       --surface: #121422;
-      --surface-2: #191d30;
-      --border: #262c47;
+      --surface-2: #181c2e;
+      --border: #252b44;
       --text: #f3f4ff;
-      --muted: #98a0be;
+      --muted: #8f98b8;
       --gold: #f5b942;
-      --gold-soft: rgba(245, 185, 66, 0.14);
-      --indigo: #7c6df2;
+      --gold-soft: rgba(245, 185, 66, 0.13);
+      --gold-border: rgba(245, 185, 66, 0.65);
       --green: #34d399;
       --amber: #fbbf24;
       --red: #f87171;
@@ -26,8 +27,8 @@
       padding: 0;
       min-height: 100vh;
       background:
-        radial-gradient(900px 380px at 15% -80px, rgba(124, 109, 242, 0.16), transparent 65%),
-        radial-gradient(700px 340px at 85% -60px, rgba(245, 185, 66, 0.12), transparent 60%),
+        radial-gradient(820px 340px at 20% -90px, rgba(124, 109, 242, 0.13), transparent 65%),
+        radial-gradient(640px 300px at 85% -60px, rgba(245, 185, 66, 0.09), transparent 60%),
         var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
@@ -37,9 +38,9 @@
     a:hover { text-decoration: underline; }
 
     .wrap {
-      max-width: 1120px;
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 28px 22px 48px;
+      padding: 24px 22px 40px;
     }
 
     /* Header */
@@ -48,45 +49,27 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      padding-bottom: 22px;
+      gap: 14px;
+      padding-bottom: 18px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 13px;
-    }
+    .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
       background: linear-gradient(135deg, #f5b942, #c97a16);
       color: #140f04;
       display: grid;
       place-items: center;
       font-weight: 900;
-      font-size: 16px;
-      letter-spacing: -0.02em;
-      box-shadow: 0 6px 20px rgba(245, 185, 66, 0.25);
-    }
-    .brand h1 {
-      margin: 0;
-      font-size: 21px;
+      font-size: 15px;
       letter-spacing: -0.02em;
     }
-    .brand p {
-      margin: 2px 0 0;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .header-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 
     .pill {
       display: inline-flex;
@@ -96,10 +79,12 @@
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 600;
+      white-space: nowrap;
     }
     .pill-green { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+    .pill-gold { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(245, 185, 66, 0.45); }
+    .pill-neutral { background: rgba(143, 152, 184, 0.12); color: var(--muted); border: 1px solid var(--border); }
     .pill-amber { background: rgba(251, 191, 36, 0.14); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.35); }
-    .pill-gold { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(245, 185, 66, 0.35); }
     .pill-red { background: rgba(248, 113, 113, 0.14); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.35); }
 
     .btn {
@@ -107,30 +92,30 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 9px 15px;
-      border-radius: 10px;
+      padding: 8px 14px;
+      border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       transition: all 0.14s ease;
     }
     .btn:hover:not(:disabled) { border-color: #46507d; transform: translateY(-1px); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-gold {
       background: linear-gradient(135deg, #f5b942, #d98a1c);
       border-color: transparent;
       color: #161004;
     }
     .btn-gold:hover:not(:disabled) { filter: brightness(1.06); }
-    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 8px; }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
 
     /* Banners */
     .banner {
       border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 18px;
+      padding: 13px 16px;
+      margin-bottom: 16px;
       font-size: 13px;
       display: flex;
       flex-wrap: wrap;
@@ -147,9 +132,9 @@
     /* Summary Strip */
     .summary {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 14px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
     .stat-card {
       background: var(--surface);
@@ -157,15 +142,19 @@
       border-radius: var(--radius);
       padding: 15px 18px;
     }
-    .stat-label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .stat-val { font-size: 17px; font-weight: 700; margin-top: 6px; word-break: break-word; }
-    .stat-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .stat-card.highlight {
+      border-color: var(--gold-border);
+      background: linear-gradient(180deg, rgba(245, 185, 66, 0.08), var(--surface));
+    }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+    .stat-val { font-size: 16.5px; font-weight: 700; margin-top: 6px; word-break: break-word; }
+    .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
-    /* Account Cards Grid */
+    /* Accounts Grid */
     .accounts-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
-      gap: 18px;
+      gap: 16px;
     }
     @media (max-width: 560px) {
       .accounts-grid { grid-template-columns: 1fr; }
@@ -174,30 +163,29 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
-    .acct-card.is-active {
-      border-color: rgba(52, 211, 153, 0.55);
-      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.16);
+    /* ONLY the Next Preferred switch target is highlighted in warm gold */
+    .acct-card.is-preferred {
+      border: 1.5px solid var(--gold-border);
+      background: linear-gradient(180deg, rgba(245, 185, 66, 0.07) 0%, var(--surface) 45%);
+      box-shadow: 0 0 0 1px rgba(245, 185, 66, 0.16), 0 10px 28px rgba(245, 185, 66, 0.08);
     }
+
     .acct-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
-    .acct-id {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 0;
-    }
+    .acct-id { display: flex; align-items: center; gap: 11px; min-width: 0; }
     .avatar {
-      width: 40px;
-      height: 40px;
+      width: 38px;
+      height: 38px;
       border-radius: 50%;
       background: var(--surface-2);
       border: 1px solid var(--border);
@@ -205,36 +193,38 @@
       display: grid;
       place-items: center;
       font-weight: 700;
-      font-size: 15px;
-      color: var(--gold);
+      font-size: 14px;
+      color: var(--muted);
       flex-shrink: 0;
+    }
+    .acct-card.is-preferred .avatar {
+      border-color: var(--gold-border);
+      color: var(--gold);
     }
     .acct-email {
       font-weight: 700;
-      font-size: 15px;
+      font-size: 14.5px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .acct-name {
-      font-size: 12.5px;
-      color: var(--muted);
-    }
+    .acct-name { font-size: 12px; color: var(--muted); }
 
-    /* Quota Groups */
+    /* Gemini Quota Block */
     .quota-block {
-      background: #0d101c;
-      border: 1px solid rgba(38, 44, 71, 0.8);
+      background: #0d101b;
+      border: 1px solid rgba(37, 43, 68, 0.85);
       border-radius: 11px;
       padding: 13px 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 11px;
     }
     .quota-title {
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
       color: #dbe2ff;
+      letter-spacing: 0.02em;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -248,54 +238,85 @@
     }
     .meter-lbl { color: var(--muted); }
     .meter-pct { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 700; }
+    .meter-track-wrap {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .meter-track {
       height: 8px;
       background: #1b2035;
       border-radius: 999px;
       overflow: hidden;
     }
-    .meter-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 0.25s ease;
+    .meter-scale-tag {
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
     }
+    .tier-select {
+      background: #0d101b;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tier-select:hover { border-color: #46507d; color: var(--text); }
+    .meter-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
     .fill-high { background: linear-gradient(90deg, #10b981, #34d399); }
     .fill-mid { background: linear-gradient(90deg, #d97706, #fbbf24); }
     .fill-low { background: linear-gradient(90deg, #dc2626, #f87171); }
     .reset-text { font-size: 11px; color: var(--muted); }
 
+    .backup-line {
+      font-size: 11px;
+      color: #6b7394;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(37, 43, 68, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .backup-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .backup-lbl { width: 102px; flex-shrink: 0; color: #6b7394; }
+    .backup-track {
+      width: 10%;
+      min-width: 34px;
+      height: 5px;
+      background: #1b2035;
+      border-radius: 999px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .backup-fill { height: 100%; background: #64748b; border-radius: 999px; }
+    .backup-pct { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; color: #7a83a6; }
+
     .switch-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      padding-top: 4px;
-      border-top: 1px solid rgba(38, 44, 71, 0.65);
+      padding-top: 2px;
     }
 
     footer {
-      margin-top: 32px;
-      padding-top: 18px;
+      margin-top: 28px;
+      padding-top: 14px;
       border-top: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 10px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .bridge-inline {
-      display: flex;
       align-items: center;
-      gap: 8px;
-    }
-    .bridge-inline input {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 4px 8px;
-      color: var(--text);
-      font-size: 12px;
-      width: 190px;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
     }
   </style>
 </head>
@@ -306,21 +327,22 @@
         <div class="logo">GKD</div>
         <div>
           <h1>GuruKulaDesam Manager</h1>
-          <p>Manual Account Switcher &amp; Live 5-Hour / Weekly Quota Monitor</p>
+          <p>Gemini Quota Monitor &amp; Manual Account Switcher</p>
         </div>
       </div>
       <div class="header-actions">
         <span id="statusPill" class="pill pill-amber">Connecting...</span>
-        <button id="refreshBtn" class="btn">↻ Refresh Quotas</button>
-        <button id="addBtn" class="btn btn-gold">+ Add Account</button>
+        <span id="refreshCountdownPill" class="pill pill-neutral">Auto-refresh: 30m</span>
+        <button id="refreshBtn" class="btn">↻ Refresh Now</button>
+        <button id="addBtn" class="btn">+ Add Account</button>
       </div>
     </header>
 
     <div id="offlineBanner" class="banner banner-warn hidden">
       <div>
-        <strong>Local server offline:</strong> Run <code>gkd-manager</code> on your Linux machine, or open <a href="http://127.0.0.1:47890/"><strong>http://127.0.0.1:47890/</strong></a> directly.
+        <strong>Local service offline:</strong> Start <code>gkd-manager</code> or run <code>systemctl --user start gkd-manager</code>.
       </div>
-      <button id="retryBtn" class="btn btn-sm">Retry Connection</button>
+      <button id="retryBtn" class="btn btn-sm">Retry</button>
     </div>
 
     <div id="toastBanner" class="banner banner-ok hidden">
@@ -330,42 +352,40 @@
 
     <section class="summary">
       <div class="stat-card">
-        <div class="stat-label">Connected Accounts</div>
+        <div class="stat-label">Currently In Use</div>
+        <div class="stat-val" id="sumCurrent">—</div>
+        <div class="stat-sub" id="sumCurrentSub">Detecting active account...</div>
+      </div>
+      <div class="stat-card highlight">
+        <div class="stat-label" style="color:var(--gold);">★ Next Preferred Switch</div>
+        <div class="stat-val" id="sumNext">—</div>
+        <div class="stat-sub" id="sumNextSub">Highest available Gemini quota</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Last Quota Check</div>
         <div class="stat-val" id="sumCount">—</div>
-        <div class="stat-sub" id="sumChecked">Waiting for live data...</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Best Gemini Quota Now</div>
-        <div class="stat-val" id="sumBestGemini">—</div>
-        <div class="stat-sub" id="sumBestGeminiSub">Highest 5h &amp; weekly remaining</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Best Claude Quota Now</div>
-        <div class="stat-val" id="sumBestClaude">—</div>
-        <div class="stat-sub" id="sumBestClaudeSub">Highest 5h &amp; weekly remaining</div>
+        <div class="stat-sub" id="sumChecked">Auto-refreshes every 30 minutes</div>
       </div>
     </section>
 
     <section id="accountsGrid" class="accounts-grid"></section>
 
     <footer>
-      <div>GuruKulaDesam Manager · Direct manual switching only (no proxy gateway)</div>
-      <div class="bridge-inline">
-        <span>Local Server:</span>
-        <input id="serverUrlInput" type="text" value="http://127.0.0.1:47890" />
-        <button id="saveUrlBtn" class="btn btn-sm">Connect</button>
-      </div>
+      <div>GuruKulaDesam Manager · Direct manual switching only · Auto-refreshes every 30 min</div>
+      <div id="footerHost">127.0.0.1:47890</div>
     </footer>
   </div>
 
   <script>
+    const REFRESH_MS = 30 * 60 * 1000; // 30 minutes
     const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    let serverUrl =
+    const serverUrl =
       location.hostname === '127.0.0.1' || location.hostname === 'localhost'
         ? location.origin
         : (localStorage.getItem('gkd_manager_url') || 'http://127.0.0.1:47890');
-    document.getElementById('serverUrlInput').value = serverUrl;
+
+    let nextRefreshTs = Date.now() + REFRESH_MS;
 
     function fillClass(pct) {
       if (pct >= 50) return 'fill-high';
@@ -388,54 +408,66 @@
           return `Resets in ${parts.join(' ') || '<1m'} (${new Date(iso).toLocaleString()})`;
         }
       }
-      return note || 'Ready';
+      return note || '';
     }
 
-    function renderMeter(label, bucket) {
+    function renderMeter(label, bucket, trackWidthPct = 100) {
       if (!bucket) return '';
       const pct = Math.max(0, Math.min(100, Number(bucket.pct) || 0));
+      const resetStr = pct < 100 ? formatReset(bucket.resetTime, bucket.note) : '';
+      const scaledNote = trackWidthPct < 100 ? `1/${Math.round(100 / trackWidthPct)}× Ultra cap` : '';
       return `
         <div class="meter-row">
           <div class="meter-meta">
             <span class="meter-lbl">${label}</span>
             <span class="meter-pct">${pct.toFixed(1)}%</span>
           </div>
-          <div class="meter-track">
-            <div class="meter-fill ${fillClass(pct)}" style="width:${pct}%"></div>
+          <div class="meter-track-wrap">
+            <div class="meter-track" style="width:${trackWidthPct}%;min-width:34px;">
+              <div class="meter-fill ${fillClass(pct)}" style="width:${pct}%"></div>
+            </div>
+            ${scaledNote ? `<span class="meter-scale-tag">${scaledNote}</span>` : ''}
           </div>
-          ${pct < 100 ? `<div class="reset-text">${esc(formatReset(bucket.resetTime, bucket.note))}</div>` : ''}
+          ${resetStr ? `<div class="reset-text">${esc(resetStr)}</div>` : ''}
         </div>
       `;
     }
 
-    function scoreGroup(account, keyword) {
-      const g = (account.quotaGroups || []).find((x) => (x.name || '').toLowerCase().includes(keyword));
-      if (!g) return -1;
-      const h5 = g.fiveHour ? g.fiveHour.pct : 100;
-      const wk = g.weekly ? g.weekly.pct : 100;
-      return h5 * 0.65 + wk * 0.35;
-    }
-
     function renderAccounts(payload) {
       const list = payload?.accounts || [];
-      document.getElementById('sumCount').textContent = `${list.length} Account${list.length === 1 ? '' : 's'}`;
-      document.getElementById('sumChecked').textContent = `Updated ${new Date(payload.checkedAt || Date.now()).toLocaleTimeString()}`;
+      const currentAcct = list.find((a) => a.isCurrent);
+      const nextAcct = list.find((a) => a.isNextPreferred);
 
-      if (list.length > 0) {
-        const bestGem = [...list].sort((a, b) => scoreGroup(b, 'gemini') - scoreGroup(a, 'gemini'))[0];
-        const gemG = (bestGem.quotaGroups || []).find((g) => g.name.toLowerCase().includes('gemini'));
-        document.getElementById('sumBestGemini').textContent = bestGem.email;
-        document.getElementById('sumBestGeminiSub').textContent = gemG
-          ? `5h: ${gemG.fiveHour?.pct ?? 100}% · Weekly: ${gemG.weekly?.pct ?? 100}%`
-          : 'Ready';
-
-        const bestCl = [...list].sort((a, b) => scoreGroup(b, 'claude') - scoreGroup(a, 'claude'))[0];
-        const clG = (bestCl.quotaGroups || []).find((g) => g.name.toLowerCase().includes('claude'));
-        document.getElementById('sumBestClaude').textContent = bestCl.email;
-        document.getElementById('sumBestClaudeSub').textContent = clG
-          ? `5h: ${clG.fiveHour?.pct ?? 100}% · Weekly: ${clG.weekly?.pct ?? 100}%`
-          : 'Ready';
+      // Summary #1: Currently In Use
+      if (currentAcct) {
+        document.getElementById('sumCurrent').textContent = currentAcct.email;
+        const h5 = currentAcct.gemini?.fiveHour?.pct;
+        const wk = currentAcct.gemini?.weekly?.pct;
+        document.getElementById('sumCurrentSub').textContent =
+          `Gemini 5h: ${h5 != null ? h5.toFixed(1) + '%' : '—'} · Weekly: ${wk != null ? wk.toFixed(1) + '%' : '—'}`;
+      } else if (payload?.currentEmail) {
+        document.getElementById('sumCurrent').textContent = payload.currentEmail;
+        document.getElementById('sumCurrentSub').textContent = 'Detected from active local session';
+      } else {
+        document.getElementById('sumCurrent').textContent = 'Not detected';
+        document.getElementById('sumCurrentSub').textContent = 'Click Switch Classic on any account below';
       }
+
+      // Summary #2: Next Preferred
+      if (nextAcct) {
+        document.getElementById('sumNext').textContent = nextAcct.email;
+        const h5 = nextAcct.gemini?.fiveHour?.pct;
+        const wk = nextAcct.gemini?.weekly?.pct;
+        document.getElementById('sumNextSub').textContent =
+          `Gemini 5h: ${h5 != null ? h5.toFixed(1) + '%' : '—'} · Weekly: ${wk != null ? wk.toFixed(1) + '%' : '—'}`;
+      } else {
+        document.getElementById('sumNext').textContent = '—';
+        document.getElementById('sumNextSub').textContent = 'Add another account to enable recommendations';
+      }
+
+      // Summary #3: Count + timestamp
+      document.getElementById('sumCount').textContent = `${list.length} Account${list.length === 1 ? '' : 's'}`;
+      document.getElementById('sumChecked').textContent = `Checked ${new Date(payload.checkedAt || Date.now()).toLocaleTimeString()} · every 30m`;
 
       const grid = document.getElementById('accountsGrid');
       if (list.length === 0) {
@@ -448,30 +480,40 @@
       }
 
       grid.innerHTML = list.map((a) => {
-        const activeBadges = [
-          a.isActiveClassic ? '<span class="pill pill-green">Active: Classic</span>' : '',
-          a.isActiveIde ? '<span class="pill pill-green">Active: IDE</span>' : '',
-          a.isActiveAgy ? '<span class="pill pill-green">Active: CLI</span>' : '',
-          a.isForbidden ? '<span class="pill pill-red">Restricted</span>' : '',
-        ].filter(Boolean).join(' ');
+        const badges = [];
+        if (a.isCurrent) badges.push('<span class="pill pill-green">● Currently In Use</span>');
+        if (a.isNextPreferred) badges.push('<span class="pill pill-gold">★ Next Preferred</span>');
+        if (a.isForbidden) badges.push('<span class="pill pill-red">Restricted</span>');
 
-        const anyActive = a.isActiveClassic || a.isActiveIde || a.isActiveAgy;
         const avatarHtml = a.avatarUrl
           ? `<img class="avatar" src="${esc(a.avatarUrl)}" alt="" referrerpolicy="no-referrer" />`
           : `<div class="avatar">${esc((a.email || '?')[0].toUpperCase())}</div>`;
 
-        const groupsHtml = (a.quotaGroups || []).map((g) => `
-          <div class="quota-block">
-            <div class="quota-title">
-              <span>${esc(g.name)}</span>
-            </div>
-            ${renderMeter('5-Hour Window', g.fiveHour)}
-            ${renderMeter('Weekly Window', g.weekly)}
-          </div>
-        `).join('');
+        const backup5h = a.backup?.fiveHour?.pct;
+        const backupWk = a.backup?.weekly?.pct;
+        const backupHtml = a.backup
+          ? `<div class="backup-line" title="Shown at 1/10th scale to reflect ~10x smaller capacity compared to Gemini">
+               ${backup5h != null ? `<div class="backup-row">
+                 <span class="backup-lbl">Backup 5h (1/10×)</span>
+                 <div class="backup-track"><div class="backup-fill" style="width:${Math.max(0, Math.min(100, backup5h))}%"></div></div>
+                 <span class="backup-pct">${backup5h.toFixed(0)}%</span>
+               </div>` : ''}
+               ${backupWk != null ? `<div class="backup-row">
+                 <span class="backup-lbl">Backup Wk (1/10×)</span>
+                 <div class="backup-track"><div class="backup-fill" style="width:${Math.max(0, Math.min(100, backupWk))}%"></div></div>
+                 <span class="backup-pct">${backupWk.toFixed(0)}%</span>
+               </div>` : ''}
+             </div>`
+          : '';
+
+        const primaryBtnClass = a.isNextPreferred ? 'btn btn-gold btn-sm' : 'btn btn-sm';
+
+        const planTier = a.planTier || 'ultra';
+        const barWidth5h = a.tierScale?.barWidthPct || 100;
+        const barWidthWk = a.tierScale?.barWidthPct || 100;
 
         return `
-          <article class="acct-card ${anyActive ? 'is-active' : ''}">
+          <article class="acct-card ${a.isNextPreferred ? 'is-preferred' : ''}">
             <div class="acct-top">
               <div class="acct-id">
                 ${avatarHtml}
@@ -480,17 +522,35 @@
                   ${a.name ? `<div class="acct-name">${esc(a.name)}</div>` : ''}
                 </div>
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">
-                ${activeBadges}
+              <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;">
+                <select class="tier-select" title="Account plan scale (Pro = 1/5× bar length vs Ultra)" onchange="setTier('${esc(a.email)}', this.value)">
+                  <option value="ultra" ${planTier === 'ultra' ? 'selected' : ''}>Ultra (1×)</option>
+                  <option value="pro" ${planTier === 'pro' ? 'selected' : ''}>Pro (1/5×)</option>
+                  <option value="free" ${planTier === 'free' ? 'selected' : ''}>Free (1/10×)</option>
+                </select>
+                ${badges.join('')}
               </div>
             </div>
 
-            ${groupsHtml || '<div class="acct-name">No quota details returned yet. Click Refresh Quotas.</div>'}
+            <div class="quota-block">
+              <div class="quota-title">
+                <span>Gemini Quota</span>
+              </div>
+              ${renderMeter('5-Hour Window', a.gemini?.fiveHour, barWidth5h)}
+              ${renderMeter('Weekly Window', a.gemini?.weekly, barWidthWk)}
+              ${backupHtml}
+            </div>
 
             <div class="switch-bar">
-              <button class="btn btn-gold btn-sm" onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'classic')">Switch Classic</button>
-              <button class="btn btn-sm" onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'ide')">Switch IDE</button>
-              <button class="btn btn-sm" onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'agy')">Switch CLI</button>
+              <button class="${primaryBtnClass}" ${a.isActiveClassic ? 'disabled' : ''} onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'classic')">
+                ${a.isActiveClassic ? 'In Use (Classic)' : 'Switch Classic'}
+              </button>
+              <button class="btn btn-sm" ${a.isActiveIde ? 'disabled' : ''} onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'ide')">
+                ${a.isActiveIde ? 'In Use (IDE)' : 'Switch IDE'}
+              </button>
+              <button class="btn btn-sm" ${a.isActiveAgy ? 'disabled' : ''} onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'agy')">
+                ${a.isActiveAgy ? 'In Use (CLI)' : 'Switch CLI'}
+              </button>
             </div>
           </article>
         `;
@@ -510,6 +570,20 @@
         a.classList.add('hidden');
       }
     }
+
+    async function setTier(email, tier) {
+      try {
+        await fetch(`${serverUrl}/api/accounts/tier`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, tier }),
+        });
+        await loadData();
+      } catch (err) {
+        showToast(`<strong>Could not update tier:</strong> ${esc(err.message)}`);
+      }
+    }
+    window.setTier = setTier;
 
     async function switchAcct(btn, accountId, email, target) {
       const orig = btn.textContent;
@@ -573,13 +647,16 @@
       }
     }
 
+    function updateCountdown() {
+      const remMs = Math.max(0, nextRefreshTs - Date.now());
+      const mins = Math.ceil(remMs / 60000);
+      document.getElementById('refreshCountdownPill').textContent = `Auto-refresh: ${mins}m`;
+    }
+
     async function loadData() {
-      serverUrl = document.getElementById('serverUrlInput').value.trim().replace(/\/+$/, '');
-      localStorage.setItem('gkd_manager_url', serverUrl);
       const pill = document.getElementById('statusPill');
       pill.className = 'pill pill-amber';
       pill.textContent = 'Refreshing...';
-
       try {
         const h = await fetch(`${serverUrl}/api/health`, { signal: AbortSignal.timeout(4000) });
         if (!h.ok) throw new Error('HTTP ' + h.status);
@@ -587,6 +664,8 @@
         pill.className = 'pill pill-green';
         pill.textContent = 'Live';
         document.getElementById('offlineBanner').classList.add('hidden');
+        nextRefreshTs = Date.now() + REFRESH_MS;
+        updateCountdown();
         renderAccounts(data);
       } catch {
         pill.className = 'pill pill-amber';
@@ -597,11 +676,11 @@
 
     document.getElementById('refreshBtn').addEventListener('click', loadData);
     document.getElementById('retryBtn').addEventListener('click', loadData);
-    document.getElementById('saveUrlBtn').addEventListener('click', loadData);
     document.getElementById('addBtn').addEventListener('click', addAccount);
 
     loadData();
-    setInterval(loadData, 60_000);
+    setInterval(loadData, REFRESH_MS);
+    setInterval(updateCountdown, 30_000);
   </script>
 </body>
 </html>

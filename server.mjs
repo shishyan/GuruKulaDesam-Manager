@@ -1,14 +1,15 @@
 #!/usr/lib/antigravity-manager/resources/standalone/node/node
 /**
- * GuruKulaDesam Manager — Local Account & Quota Server
- * ----------------------------------------------------
- * Focused, zero-bloat local server on 127.0.0.1:47890 for viewing
- * live 5-Hour & Weekly quotas across your Google accounts and manually
- * switching Classic, IDE, or agy CLI in one click.
+ * GuruKulaDesam Manager — Local Account & Gemini Quota Server
+ * -----------------------------------------------------------
+ * Permanent localhost server on 127.0.0.1:47890 for tracking your
+ * currently active account, live Gemini 5-Hour & Weekly quotas
+ * (auto-refreshed every 30 minutes), next preferred account
+ * recommendation, and 1-click manual switching.
  *
  * Security:
  * - Binds strictly to 127.0.0.1 (never 0.0.0.0).
- * - Never exposes raw OAuth tokens to the browser.
+ * - Never exposes raw OAuth tokens to the UI.
  * - API Proxy / reverse-proxy gateway is intentionally omitted.
  */
 
@@ -25,9 +26,46 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.GKD_MANAGER_PORT || 47890);
 const HOST = '127.0.0.1';
+const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 
 const RUNTIME_NODE = '/usr/lib/antigravity-manager/resources/standalone/node/node';
 const RUNTIME_CLI = '/usr/lib/antigravity-manager/resources/standalone/cli/main.cjs';
+const CLASSIC_STORAGE_PATH = path.join(os.homedir(), '.config', 'Antigravity', 'app_storage.json');
+const CONFIG_DIR = path.join(os.homedir(), '.config', 'GuruKulaDesam-Manager');
+const TIERS_FILE = path.join(CONFIG_DIR, 'account-tiers.json');
+
+const DEFAULT_ACCOUNT_TIERS = {
+  'shishyan@gmail.com': 'ultra',
+  'sashanaga@gmail.com': 'ultra',
+  'nagaraj957@gmail.com': 'ultra',
+  'gurukuladesam@gmail.com': 'pro',
+};
+
+const TIER_SCALE = {
+  ultra: { label: 'Ultra', factor: 1.0, barWidthPct: 100 },
+  pro: { label: 'Pro (1/5×)', factor: 0.2, barWidthPct: 20 },
+  free: { label: 'Free (1/10×)', factor: 0.1, barWidthPct: 10 },
+};
+
+function loadAccountTiers() {
+  try {
+    if (fs.existsSync(TIERS_FILE)) {
+      const saved = JSON.parse(fs.readFileSync(TIERS_FILE, 'utf-8'));
+      return { ...DEFAULT_ACCOUNT_TIERS, ...saved };
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_ACCOUNT_TIERS };
+}
+
+function saveAccountTier(email, tier) {
+  const tiers = loadAccountTiers();
+  tiers[email.toLowerCase()] = tier;
+  fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  fs.writeFileSync(TIERS_FILE, JSON.stringify(tiers, null, 2));
+  return tiers;
+}
 
 const ALLOWED_ORIGINS = new Set([
   'https://shishyan.github.io',
@@ -42,6 +80,8 @@ let activeLogin = {
   error: null,
   child: null,
 };
+
+let lastPollAt = Date.now();
 
 function setCors(req, res) {
   const origin = req.headers.origin;
@@ -90,6 +130,13 @@ async function runCli(args, timeout = 20_000) {
   }
 }
 
+async function ensureCoreRunning() {
+  const st = await runCli(['service', 'status'], 8_000);
+  if (st.ok && st.stdout.includes('running')) return true;
+  const started = await runCli(['service', 'start'], 15_000);
+  return started.ok;
+}
+
 function safeJson(txt, fallback = null) {
   if (!txt) return fallback;
   try {
@@ -99,35 +146,69 @@ function safeJson(txt, fallback = null) {
   }
 }
 
-function normalizeQuotaGroups(quota) {
+/**
+ * Detect the currently active email in Antigravity Classic directly from
+ * ~/.config/Antigravity/app_storage.json (agy.onboarding.lastLoginUsername).
+ */
+function detectActiveClassicEmailFromDisk() {
+  try {
+    if (!fs.existsSync(CLASSIC_STORAGE_PATH)) return '';
+    const parsed = JSON.parse(fs.readFileSync(CLASSIC_STORAGE_PATH, 'utf-8'));
+    const email = parsed?.['agy.onboarding.lastLoginUsername'];
+    if (typeof email === 'string' && email.includes('@')) {
+      return email.trim().toLowerCase();
+    }
+  } catch {
+    // ignore unreadable storage
+  }
+  return '';
+}
+
+function extractBucket(buckets, win) {
+  const b = (Array.isArray(buckets) ? buckets : []).find((x) => x.window === win);
+  if (!b) return null;
+  return {
+    pct: Math.round((Number(b.remaining_fraction) || 0) * 1000) / 10,
+    resetTime: b.reset_time || '',
+    note: b.description || '',
+    observedAt: b.observed_at || null,
+  };
+}
+
+function parseAccountQuotas(quota) {
   const groups = Array.isArray(quota?.quota_groups) ? quota.quota_groups : [];
-  return groups.map((g) => {
-    const buckets = Array.isArray(g.buckets) ? g.buckets : [];
-    const fiveHour = buckets.find((b) => b.window === '5h');
-    const weekly = buckets.find((b) => b.window === 'weekly');
-    return {
-      name: g.display_name || 'Models',
-      description: g.description || '',
-      fiveHour: fiveHour
-        ? {
-            pct: Math.round((Number(fiveHour.remaining_fraction) || 0) * 1000) / 10,
-            resetTime: fiveHour.reset_time || '',
-            note: fiveHour.description || '',
-          }
-        : null,
-      weekly: weekly
-        ? {
-            pct: Math.round((Number(weekly.remaining_fraction) || 0) * 1000) / 10,
-            resetTime: weekly.reset_time || '',
-            note: weekly.description || '',
-          }
-        : null,
-    };
-  });
+  const geminiGroup = groups.find((g) => (g.display_name || '').toLowerCase().includes('gemini'));
+  const backupGroup = groups.find((g) => g !== geminiGroup);
+
+  const gemini = {
+    fiveHour: geminiGroup ? extractBucket(geminiGroup.buckets, '5h') : null,
+    weekly: geminiGroup ? extractBucket(geminiGroup.buckets, 'weekly') : null,
+  };
+
+  const backup = backupGroup
+    ? {
+        fiveHour: extractBucket(backupGroup.buckets, '5h'),
+        weekly: extractBucket(backupGroup.buckets, 'weekly'),
+      }
+    : null;
+
+  return { gemini, backup };
+}
+
+function geminiAvailabilityScore(account) {
+  if (account.isForbidden) return -1;
+  const h5 = account.gemini?.fiveHour?.pct ?? 100;
+  const wk = account.gemini?.weekly?.pct ?? 100;
+  const mult = account.tierScale?.factor ?? 1.0;
+  // Penalize accounts near 0% on 5-hour window heavily, and weight by true Ultra (1x) vs Pro (0.2x) capacity
+  const base = h5 < 5 ? h5 * 0.1 + wk * 0.05 : h5 * 0.65 + wk * 0.35;
+  return base * mult;
 }
 
 async function getAccountsPayload() {
-  const [listRes, curClassic, curIde, curAgy, statusRes] = await Promise.all([
+  await ensureCoreRunning();
+
+  const [listRes, curClassicRes, curIdeRes, curAgyRes, statusRes] = await Promise.all([
     runCli(['account', 'list']),
     runCli(['account', 'current', '--target', 'classic']),
     runCli(['account', 'current', '--target', 'ide']),
@@ -135,31 +216,79 @@ async function getAccountsPayload() {
     runCli(['service', 'status']),
   ]);
 
+  const diskClassicEmail = detectActiveClassicEmailFromDisk();
+  const cliClassic = safeJson(curClassicRes.stdout, null);
+  const cliIde = safeJson(curIdeRes.stdout, null);
+  const cliAgy = safeJson(curAgyRes.stdout, null);
+
+  const activeClassicEmail = (cliClassic?.email || diskClassicEmail || '').toLowerCase();
+  const activeIdeEmail = (cliIde?.email || '').toLowerCase();
+  const activeAgyEmail = (cliAgy?.email || '').toLowerCase();
+
+  const tierMap = loadAccountTiers();
   const rawList = safeJson(listRes.stdout, []);
-  const accounts = (Array.isArray(rawList) ? rawList : [])
-    .map((a) => ({
-      id: a.id || a.email,
-      email: a.email || '',
+  const accounts = (Array.isArray(rawList) ? rawList : []).map((a) => {
+    const email = (a.email || '').trim();
+    const emailLower = email.toLowerCase();
+    const { gemini, backup } = parseAccountQuotas(a.quota);
+    const planTier = TIER_SCALE[tierMap[emailLower]] ? tierMap[emailLower] : 'ultra';
+    const tierScale = TIER_SCALE[planTier];
+    const isActiveClassic = Boolean(a.is_active || a.is_active_classic) || (Boolean(activeClassicEmail) && emailLower === activeClassicEmail);
+    const isActiveIde = Boolean(a.is_active_ide) || (Boolean(activeIdeEmail) && emailLower === activeIdeEmail);
+    const isActiveAgy = Boolean(a.is_active_agy) || (Boolean(activeAgyEmail) && emailLower === activeAgyEmail);
+
+    return {
+      id: a.id || email,
+      email,
       name: a.name || '',
       avatarUrl: a.avatar_url || '',
+      planTier,
+      tierScale,
       status: a.status || 'active',
       isForbidden: Boolean(a.quota?.is_forbidden),
-      isActiveClassic: Boolean(a.is_active || a.is_active_classic),
-      isActiveIde: Boolean(a.is_active_ide),
-      isActiveAgy: Boolean(a.is_active_agy),
-      quotaGroups: normalizeQuotaGroups(a.quota),
-    }))
-    .sort((a, b) => a.email.localeCompare(b.email));
+      isCurrent: isActiveClassic || isActiveIde || isActiveAgy,
+      isActiveClassic,
+      isActiveIde,
+      isActiveAgy,
+      gemini,
+      backup,
+      checkedAt: a.quota?.subscription_status?.checked_at || null,
+      isNextPreferred: false,
+    };
+  });
+
+  // Determine the single Next Preferred account to switch to (highest Gemini score among non-current accounts)
+  const candidates = accounts
+    .filter((a) => !a.isCurrent && !a.isForbidden)
+    .sort((a, b) => geminiAvailabilityScore(b) - geminiAvailabilityScore(a));
+  const nextPreferredId = candidates[0]?.id || null;
+
+  for (const a of accounts) {
+    a.isNextPreferred = Boolean(nextPreferredId && a.id === nextPreferredId);
+  }
+
+  // Order: Currently In Use first -> Next Preferred second -> Remaining by Gemini score descending
+  accounts.sort((a, b) => {
+    if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+    if (a.isNextPreferred !== b.isNextPreferred) return a.isNextPreferred ? -1 : 1;
+    return geminiAvailabilityScore(b) - geminiAvailabilityScore(a);
+  });
+
+  lastPollAt = Date.now();
 
   return {
     accounts,
+    currentEmail: activeClassicEmail || activeIdeEmail || activeAgyEmail || null,
+    nextPreferredEmail: candidates[0]?.email || null,
     current: {
-      classic: safeJson(curClassic.stdout, null),
-      ide: safeJson(curIde.stdout, null),
-      agy: safeJson(curAgy.stdout, null),
+      classic: activeClassicEmail || null,
+      ide: activeIdeEmail || null,
+      agy: activeAgyEmail || null,
     },
     serviceStatus: statusRes.stdout || statusRes.stderr || 'unknown',
-    checkedAt: new Date().toISOString(),
+    refreshIntervalMs: REFRESH_INTERVAL_MS,
+    checkedAt: new Date(lastPollAt).toISOString(),
+    nextRefreshAt: new Date(lastPollAt + REFRESH_INTERVAL_MS).toISOString(),
   };
 }
 
@@ -230,7 +359,7 @@ function startGoogleOAuthLogin() {
         } else {
           activeLogin.state = 'failed';
           activeLogin.error = combined.includes('login-active')
-            ? 'Another sign-in window is already active. Complete it or restart the service.'
+            ? 'Another sign-in window is already active. Complete it first.'
             : combined.trim().slice(-300) || `Sign-in exited with code ${code}`;
         }
       }
@@ -261,8 +390,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, {
         ok: true,
         app: 'GuruKulaDesam Manager',
-        version: '1.0.0',
+        version: '1.1.0',
         host: os.hostname(),
+        refreshIntervalMinutes: 30,
         timestamp: new Date().toISOString(),
       });
     }
@@ -285,6 +415,15 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === '/api/accounts/tier' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const tier = ['ultra', 'pro', 'free'].includes(body.tier) ? body.tier : 'ultra';
+      if (!email) return sendJson(req, res, 400, { ok: false, error: 'Missing email' });
+      saveAccountTier(email, tier);
+      return sendJson(req, res, 200, { ok: true, email, tier });
+    }
+
     if (pathname === '/api/accounts/switch' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const accountId = String(body.accountId || '').trim();
@@ -297,6 +436,15 @@ const server = http.createServer(async (req, res) => {
         accountId,
         message: r.stdout || r.stderr,
       });
+    }
+
+    if (pathname === '/icon.svg') {
+      const iconPath = path.join(__dirname, 'icon.svg');
+      if (fs.existsSync(iconPath)) {
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+        res.end(fs.readFileSync(iconPath, 'utf-8'));
+        return;
+      }
     }
 
     if (pathname === '/' || pathname === '/index.html') {
@@ -314,6 +462,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Keep core healthy and poll every 30 minutes in the background
+setInterval(() => {
+  getAccountsPayload().catch(() => {});
+}, REFRESH_INTERVAL_MS);
+
 server.listen(PORT, HOST, () => {
-  console.log(`[GuruKulaDesam Manager] Listening on http://${HOST}:${PORT}/`);
+  console.log(`[GuruKulaDesam Manager] Listening on http://${HOST}:${PORT}/ (30m auto-refresh active)`);
+  ensureCoreRunning().catch(() => {});
 });
