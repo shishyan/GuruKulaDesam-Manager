@@ -507,18 +507,23 @@ function calculateDailyBurnRate(accounts, history) {
   const cutoff24h = now - 24 * 3_600_000;
   const recent = history.filter((h) => h.ts >= cutoff24h);
 
-  // Baseline: observed daily burn across all accounts from their actual current weekly cycles
-  let inferredDaily = 0;
+  // Unified-pool weekly baseline: total units consumed across ALL accounts divided by
+  // the actual rolling window span (max elapsed days across active cycles, 1..7 days).
+  // Never sum per-account (used_i / elapsed_i) — that double-counts days across accounts!
+  let totalUsedEq = 0;
+  let maxElapsedDays = 0;
   for (const a of accounts) {
     const factor = a.tierScale?.factor ?? 1.0;
     const usedEq = Math.max(0, (100 - a.combined.weeklyPct) * factor);
     if (usedEq <= 0.1) continue;
-    const elapsedDays = Math.max(0.5, 7 - a.combined.weeklyHoursLeft / 24);
-    inferredDaily += usedEq / elapsedDays;
+    totalUsedEq += usedEq;
+    const elapsedDays = Math.max(0.1, 7 - a.combined.weeklyHoursLeft / 24);
+    if (elapsedDays > maxElapsedDays) maxElapsedDays = elapsedDays;
   }
-  const weeklyObservedDaily = Math.max(10, inferredDaily);
+  const spanDays = Math.max(1.0, Math.min(7.0, maxElapsedDays || 1.0));
+  const weeklyObservedDaily = Math.max(10, totalUsedEq / spanDays);
 
-  // Only switch to 24h-live-tracking once we have >= 12 hours of clean live-polled history
+  // Switch to 24h-live-tracking once we have >= 12 hours of clean live-polled history
   if (recent.length >= 4) {
     const spanHours = (recent[recent.length - 1].ts - recent[0].ts) / 3_600_000;
     if (spanHours >= 12.0) {
@@ -703,7 +708,7 @@ function simulateUnifiedPool(accounts, dailyBurnInfo) {
     }
 
     const curInitObj = simAccounts.find((s) => s.isInitialCurrent);
-    if (!curInitObj || Math.min(curInitObj.wkRemEq, curInitObj.h5RemEq) <= 0.1) {
+    if (!curInitObj || elapsedH >= 5.0 || Math.min(curInitObj.wkRemEq, curInitObj.h5RemEq) <= 0.1) {
       initialBlueFinished = true;
     }
 
