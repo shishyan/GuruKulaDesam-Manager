@@ -1,46 +1,123 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GuruKulaDesam Quota Monitor</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <style>
-    :root {
-      --bg: #0a0b12;
-      --surface: #121422;
-      --surface-2: #181c2e;
-      --border: #252b44;
-      --text: #f3f4ff;
-      --muted: #8f98b8;
-      --gold: #f5b942;
-      --gold-soft: rgba(245, 185, 66, 0.13);
-      --gold-border: rgba(245, 185, 66, 0.65);
-      --green: #34d399;
-      --amber: #fbbf24;
-      --red: #f87171;
-      --radius: 14px;
+    /* ============================================================
+       INTUITIVE COLOR SEMANTICS (BOTH LIGHT & DARK)
+       - EMERALD GREEN : Strictly "GO / NEXT PREFERRED SWITCH"
+       - CALM BLUE     : "CURRENTLY IN USE" (steady, active)
+       - AMBER         : "CAUTION / WEEKLY LOW"
+       - CORAL RED     : "STOP / 5H TAP LOCKED"
+       - NEUTRAL SLATE : Everything else (calm, zero visual noise)
+       ============================================================ */
+    :root, [data-theme="light"] {
+      --bg: #f6f7f5;
+      --surface: #ffffff;
+      --surface-2: #f1f3f0;
+      --border: #e3e6e1;
+      --border-strong: #cfd4cd;
+      --text: #111827;
+      --muted: #6b7280;
+      --subtle: #9ca3af;
+
+      --tank-bg: #e7eae6;
+      --tank-border: #d5dad4;
+      --neutral-now: #64748b;
+      --neutral-saved: #cbd5e1;
+
+      --go: #059669;
+      --go-bright: #10b981;
+      --go-saved: #a7f3d0;
+      --go-surface: #ecfdf5;
+      --go-border: #34d399;
+      --go-text: #065f46;
+
+      --active: #2563eb;
+      --active-saved: #bfdbfe;
+      --active-surface: #eff6ff;
+      --active-border: #93c5fd;
+      --active-text: #1d4ed8;
+
+      --warn: #d97706;
+      --warn-saved: #fde68a;
+      --warn-surface: #fffbeb;
+      --warn-text: #92400e;
+
+      --danger: #dc2626;
+      --danger-surface: #fef2f2;
+      --danger-text: #991b1b;
+
+      --pace-line: #111827;
+      --pace-glow: rgba(255, 255, 255, 0.9);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      --go-shadow: 0 6px 22px rgba(16, 185, 129, 0.14);
     }
+
+    [data-theme="dark"] {
+      --bg: #0b0e14;
+      --surface: #121622;
+      --surface-2: #191f30;
+      --border: #232a3d;
+      --border-strong: #323c56;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --subtle: #64748b;
+
+      --tank-bg: #1c2233;
+      --tank-border: #29324a;
+      --neutral-now: #8896b0;
+      --neutral-saved: #303a52;
+
+      --go: #10b981;
+      --go-bright: #34d399;
+      --go-saved: rgba(16, 185, 129, 0.28);
+      --go-surface: rgba(16, 185, 129, 0.08);
+      --go-border: rgba(52, 211, 153, 0.65);
+      --go-text: #6ee7b7;
+
+      --active: #3b82f6;
+      --active-saved: rgba(59, 130, 246, 0.26);
+      --active-surface: rgba(59, 130, 246, 0.08);
+      --active-border: rgba(96, 165, 250, 0.45);
+      --active-text: #93c5fd;
+
+      --warn: #f59e0b;
+      --warn-saved: rgba(245, 158, 11, 0.24);
+      --warn-surface: rgba(245, 158, 11, 0.10);
+      --warn-text: #fcd34d;
+
+      --danger: #ef4444;
+      --danger-surface: rgba(239, 68, 68, 0.12);
+      --danger-text: #fca5a5;
+
+      --pace-line: #ffffff;
+      --pace-glow: rgba(0, 0, 0, 0.6);
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      --go-shadow: 0 8px 28px rgba(16, 185, 129, 0.12);
+    }
+
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       min-height: 100vh;
-      background:
-        radial-gradient(820px 340px at 20% -90px, rgba(124, 109, 242, 0.13), transparent 65%),
-        radial-gradient(640px 300px at 85% -60px, rgba(245, 185, 66, 0.09), transparent 60%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      transition: background 0.18s ease, color 0.18s ease;
     }
     button { font-family: inherit; cursor: pointer; }
-    a { color: var(--gold); text-decoration: none; }
+    a { color: var(--go); text-decoration: none; }
     a:hover { text-decoration: underline; }
 
     .wrap {
-      max-width: 1080px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 24px 22px 40px;
+      padding: 24px 24px 40px;
     }
 
     /* Header */
@@ -56,207 +133,162 @@
     }
     .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
-      width: 42px;
-      height: 42px;
+      width: 40px;
+      height: 40px;
       border-radius: 11px;
-      background: linear-gradient(135deg, #f5b942, #c97a16);
-      color: #140f04;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border-strong);
+      color: var(--text);
       display: grid;
       place-items: center;
       font-weight: 900;
-      font-size: 15px;
+      font-size: 14px;
       letter-spacing: -0.02em;
     }
-    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: -0.025em; }
     .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
-    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .pill-green { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
-    .pill-gold { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(245, 185, 66, 0.45); }
-    .pill-neutral { background: rgba(143, 152, 184, 0.12); color: var(--muted); border: 1px solid var(--border); }
-    .pill-amber { background: rgba(251, 191, 36, 0.14); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.35); }
-    .pill-red { background: rgba(248, 113, 113, 0.14); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.35); }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 8px 14px;
+      padding: 8px 13px;
       border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
       color: var(--text);
       font-size: 12.5px;
       font-weight: 600;
       transition: all 0.14s ease;
     }
-    .btn:hover:not(:disabled) { border-color: #46507d; transform: translateY(-1px); }
+    .btn:hover:not(:disabled) { background: var(--surface-2); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-gold {
-      background: linear-gradient(135deg, #f5b942, #d98a1c);
-      border-color: transparent;
-      color: #161004;
+    .btn-go {
+      background: var(--go);
+      border-color: var(--go);
+      color: #ffffff;
     }
-    .btn-gold:hover:not(:disabled) { filter: brightness(1.06); }
-    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+    .btn-go:hover:not(:disabled) { filter: brightness(1.07); background: var(--go); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .pill-go { background: var(--go-surface); color: var(--go-text); border: 1px solid var(--go-border); }
+    .pill-active { background: var(--active-surface); color: var(--active-text); border: 1px solid var(--active-border); }
+    .pill-warn { background: var(--warn-surface); color: var(--warn-text); border: 1px solid rgba(217, 119, 6, 0.35); }
+    .pill-danger { background: var(--danger-surface); color: var(--danger-text); border: 1px solid rgba(220, 38, 38, 0.35); }
+    .pill-neutral { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 
     /* Banners */
     .banner {
-      border-radius: var(--radius);
-      padding: 13px 16px;
+      border-radius: 12px;
+      padding: 12px 16px;
       margin-bottom: 16px;
       font-size: 13px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       border: 1px solid var(--border);
       background: var(--surface);
     }
-    .banner-warn { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.35); }
-    .banner-ok { background: rgba(52, 211, 153, 0.09); border-color: rgba(52, 211, 153, 0.35); }
+    .banner-warn { background: var(--warn-surface); border-color: rgba(217, 119, 6, 0.35); color: var(--warn-text); }
+    .banner-ok { background: var(--go-surface); border-color: var(--go-border); color: var(--go-text); }
     .hidden { display: none !important; }
 
-    /* Summary Strip */
-    .summary {
+    /* Top Decision Strip */
+    .decision-strip {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      grid-template-columns: 1fr 1.35fr;
       gap: 14px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
-    .stat-card {
+    @media (max-width: 780px) {
+      .decision-strip { grid-template-columns: 1fr; }
+    }
+    .d-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 15px 18px;
-    }
-    .stat-card.highlight {
-      border-color: var(--gold-border);
-      background: linear-gradient(180deg, rgba(245, 185, 66, 0.08), var(--surface));
-    }
-    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
-    .stat-val { font-size: 16.5px; font-weight: 700; margin-top: 6px; word-break: break-word; }
-    .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-
-    /* Accounts Grid */
-    .accounts-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      border-radius: 16px;
+      padding: 18px 22px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 16px;
     }
-    @media (max-width: 560px) {
-      .accounts-grid { grid-template-columns: 1fr; }
+    .d-card.is-go {
+      border: 1.5px solid var(--go-border);
+      background: var(--go-surface);
+      box-shadow: var(--go-shadow);
     }
-    .acct-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    /* ONLY the Next Preferred switch target is highlighted in warm gold */
-    .acct-card.is-preferred {
-      border: 1.5px solid var(--gold-border);
-      background: linear-gradient(180deg, rgba(245, 185, 66, 0.07) 0%, var(--surface) 45%);
-      box-shadow: 0 0 0 1px rgba(245, 185, 66, 0.16), 0 10px 28px rgba(245, 185, 66, 0.08);
-    }
+    .d-kicker { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+    .d-card.is-go .d-kicker { color: var(--go-text); }
+    .d-email { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-top: 4px; word-break: break-all; }
+    .d-sub { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
 
-    .acct-top {
+    /* Legend */
+    .legend {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-    }
-    .acct-id { display: flex; align-items: center; gap: 11px; min-width: 0; }
-    .avatar {
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      object-fit: cover;
-      display: grid;
-      place-items: center;
-      font-weight: 700;
-      font-size: 14px;
+      font-size: 11.5px;
       color: var(--muted);
-      flex-shrink: 0;
+      margin-bottom: 12px;
+      padding: 0 4px;
     }
-    .acct-card.is-preferred .avatar {
-      border-color: var(--gold-border);
-      color: var(--gold);
-    }
-    .acct-email {
-      font-weight: 700;
-      font-size: 14.5px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .acct-name { font-size: 12px; color: var(--muted); }
+    .legend-items { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .lg { display: inline-flex; align-items: center; gap: 6px; }
+    .sw { width: 13px; height: 9px; border-radius: 3px; display: inline-block; }
+    .pin-ex { width: 2px; height: 13px; background: var(--pace-line); display: inline-block; }
 
-    /* Gemini Quota Block */
-    .quota-block {
-      background: #0d101b;
-      border: 1px solid rgba(37, 43, 68, 0.85);
-      border-radius: 11px;
-      padding: 13px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
+    /* Account Rows (One Massive Bar Each) */
+    .fleet { display: flex; flex-direction: column; gap: 12px; }
+
+    .acct-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 16px 20px;
+      box-shadow: var(--shadow);
+      transition: border-color 0.16s ease;
     }
-    .quota-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: #dbe2ff;
-      letter-spacing: 0.02em;
+    .acct-row.is-go {
+      border: 1.5px solid var(--go-border);
+      background: var(--go-surface);
+      box-shadow: var(--go-shadow);
+    }
+    .acct-row.is-current {
+      border-color: var(--active-border);
+    }
+
+    .row-head {
       display: flex;
-      justify-content: space-between;
+      flex-wrap: wrap;
       align-items: center;
-    }
-    .meter-row { display: flex; flex-direction: column; gap: 4px; }
-    .meter-meta {
-      display: flex;
       justify-content: space-between;
-      align-items: baseline;
-      font-size: 12px;
+      gap: 10px;
+      margin-bottom: 10px;
     }
-    .meter-lbl { color: var(--muted); }
-    .meter-pct { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 700; }
-    .meter-track-wrap {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .meter-track {
-      height: 8px;
-      background: #1b2035;
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .meter-scale-tag {
-      font-size: 10px;
-      color: var(--muted);
-      white-space: nowrap;
-    }
+    .row-id { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .email { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
     .tier-select {
-      background: #0d101b;
+      background: var(--surface-2);
       color: var(--muted);
       border: 1px solid var(--border);
       border-radius: 999px;
@@ -265,56 +297,93 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .tier-select:hover { border-color: #46507d; color: var(--text); }
-    .meter-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
-    .fill-high { background: linear-gradient(90deg, #10b981, #34d399); }
-    .fill-mid { background: linear-gradient(90deg, #d97706, #fbbf24); }
-    .fill-low { background: linear-gradient(90deg, #dc2626, #f87171); }
-    .reset-text { font-size: 11px; color: var(--muted); }
+    .tier-select:hover { border-color: var(--border-strong); color: var(--text); }
 
-    .backup-line {
-      font-size: 11px;
-      color: #6b7394;
-      padding-top: 8px;
-      border-top: 1px dashed rgba(37, 43, 68, 0.7);
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
+    .row-nums { text-align: right; }
+    .big-pct {
+      font-size: 19px;
+      font-weight: 800;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      line-height: 1.05;
     }
-    .backup-row {
+    .big-pct small { font-size: 11px; font-weight: 500; color: var(--muted); font-family: inherit; }
+    .sub-pct { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    /* THE ONE MASSIVE COMBINED BAR */
+    .bar-line {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 16px;
     }
-    .backup-lbl { width: 102px; flex-shrink: 0; color: #6b7394; }
-    .backup-track {
-      width: 10%;
-      min-width: 34px;
-      height: 5px;
-      background: #1b2035;
-      border-radius: 999px;
+    .tank-wrap { flex: 1; min-width: 0; }
+    .tank-shell {
+      position: relative;
+      height: 24px;
+      background: var(--tank-bg);
+      border: 1px solid var(--tank-border);
+      border-radius: 8px;
+      display: flex;
       overflow: hidden;
+      min-width: 58px;
+    }
+    .seg-now { height: 100%; transition: width 0.25s ease; }
+    .seg-saved {
+      height: 100%;
+      transition: width 0.25s ease;
+      border-left: 1px solid var(--surface);
+    }
+    .pace-pin {
+      position: absolute;
+      top: -1px;
+      bottom: -1px;
+      width: 2.5px;
+      background: var(--pace-line);
+      box-shadow: 0 0 0 1px var(--pace-glow);
+      pointer-events: none;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       flex-shrink: 0;
     }
-    .backup-fill { height: 100%; background: #64748b; border-radius: 999px; }
-    .backup-pct { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; color: #7a83a6; }
 
-    .switch-bar {
+    .row-foot {
       display: flex;
       flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
       gap: 8px;
-      padding-top: 2px;
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
     }
+    .bk-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--subtle);
+    }
+    .bk-track {
+      width: 30px;
+      height: 5px;
+      background: var(--tank-bg);
+      border-radius: 99px;
+      overflow: hidden;
+      display: inline-block;
+    }
+    .bk-fill { display: block; height: 100%; background: var(--subtle); border-radius: 99px; }
 
     footer {
-      margin-top: 28px;
+      margin-top: 26px;
       padding-top: 14px;
       border-top: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: center;
-      gap: 10px;
+      gap: 8px;
       font-size: 11.5px;
       color: var(--muted);
     }
@@ -327,57 +396,65 @@
         <div class="logo">GKD</div>
         <div>
           <h1>GuruKulaDesam Quota Monitor</h1>
-          <p>Gemini Quota Tracker &amp; Manual Account Switcher</p>
+          <p>Weekly-First Gemini Tank · Ready-Now 5h Tap · 7-Day Pace Line</p>
         </div>
       </div>
       <div class="header-actions">
-        <span id="statusPill" class="pill pill-amber">Connecting...</span>
-        <span id="refreshCountdownPill" class="pill pill-neutral">Auto-refresh: 30m</span>
-        <button id="refreshBtn" class="btn">↻ Refresh Now</button>
+        <span id="statusPill" class="pill pill-neutral">Connecting...</span>
+        <span id="refreshCountdownPill" class="pill pill-neutral">Auto: 30m</span>
+        <button id="themeBtn" class="btn" title="Switch Light / Dark mode">☾ Dark</button>
+        <button id="refreshBtn" class="btn">↻ Refresh</button>
         <button id="addBtn" class="btn">+ Add Account</button>
       </div>
     </header>
 
     <div id="offlineBanner" class="banner banner-warn hidden">
-      <div>
-        <strong>Local service offline:</strong> Start <code>gkd-manager</code> or run <code>systemctl --user start gkd-manager</code>.
-      </div>
+      <div><strong>Local service offline:</strong> Run <code>systemctl --user start gkd-manager</code> or <code>gkd-manager</code>.</div>
       <button id="retryBtn" class="btn btn-sm">Retry</button>
     </div>
 
     <div id="toastBanner" class="banner banner-ok hidden">
       <div id="toastText"></div>
-      <a id="oauthOpenBtn" class="btn btn-gold btn-sm hidden" href="#" target="_blank" rel="noreferrer">Open Google Sign-In ↗</a>
+      <a id="oauthOpenBtn" class="btn btn-go btn-sm hidden" href="#" target="_blank" rel="noreferrer">Open Google Sign-In ↗</a>
     </div>
 
-    <section class="summary">
-      <div class="stat-card">
-        <div class="stat-label">Currently In Use</div>
-        <div class="stat-val" id="sumCurrent">—</div>
-        <div class="stat-sub" id="sumCurrentSub">Detecting active account...</div>
+    <section class="decision-strip">
+      <div class="d-card">
+        <div style="min-width:0;">
+          <div class="d-kicker" style="color:var(--active-text);">● Currently In Use</div>
+          <div class="d-email" id="sumCurrent">—</div>
+          <div class="d-sub" id="sumCurrentSub">Checking active account...</div>
+        </div>
       </div>
-      <div class="stat-card highlight">
-        <div class="stat-label" style="color:var(--gold);">★ Next Preferred Switch</div>
-        <div class="stat-val" id="sumNext">—</div>
-        <div class="stat-sub" id="sumNextSub">Highest available Gemini quota</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Last Quota Check</div>
-        <div class="stat-val" id="sumCount">—</div>
-        <div class="stat-sub" id="sumChecked">Auto-refreshes every 30 minutes</div>
+      <div class="d-card is-go">
+        <div style="min-width:0;">
+          <div class="d-kicker">★ Next Preferred Account (Weekly-First · Ultra → Pro)</div>
+          <div class="d-email" id="sumNext">—</div>
+          <div class="d-sub" id="sumNextSub">Calculating best Ultra reserve...</div>
+        </div>
+        <button id="heroCopyBtn" class="btn btn-go" style="flex-shrink:0;">Copy Email</button>
       </div>
     </section>
 
-    <section id="accountsGrid" class="accounts-grid"></section>
+    <div class="legend">
+      <div class="legend-items">
+        <span class="lg"><span class="sw" style="background:var(--go-bright)"></span>GO · Ready Now (5h tap = max 20% of week)</span>
+        <span class="lg"><span class="sw" style="background:var(--neutral-saved)"></span>Saved for Later This Week</span>
+        <span class="lg"><span class="pin-ex"></span>7-Day Pace Line (fuel past tick = use before reset!)</span>
+      </div>
+      <div id="scaleLegend">Bar width = real capacity · Ultra 100% · Pro 20%</div>
+    </div>
+
+    <section id="fleetList" class="fleet"></section>
 
     <footer>
-      <div>GuruKulaDesam Quota Monitor · Direct manual switching only · Auto-refreshes every 30 min</div>
-      <div id="footerHost">127.0.0.1:47890</div>
+      <div>GuruKulaDesam Quota Monitor · Manual switching only · Auto-refreshes every 30 min</div>
+      <div id="lastCheckedFoot">—</div>
     </footer>
   </div>
 
   <script>
-    const REFRESH_MS = 30 * 60 * 1000; // 30 minutes
+    const REFRESH_MS = 30 * 60 * 1000;
     const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     const serverUrl =
@@ -385,180 +462,169 @@
         ? location.origin
         : (localStorage.getItem('gkd_manager_url') || 'http://127.0.0.1:47890');
 
+    // Theme handling (Light & Dark, persisted)
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('gkd_theme', theme);
+      document.getElementById('themeBtn').textContent = theme === 'dark' ? '☀ Light' : '☾ Dark';
+    }
+    const savedTheme = localStorage.getItem('gkd_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    applyTheme(savedTheme);
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    });
+
     let nextRefreshTs = Date.now() + REFRESH_MS;
+    let currentNextPreferred = null;
 
-    function fillClass(pct) {
-      if (pct >= 50) return 'fill-high';
-      if (pct >= 20) return 'fill-mid';
-      return 'fill-low';
+    function formatDuration(iso) {
+      if (!iso) return 'Full';
+      const diffMs = new Date(iso).getTime() - Date.now();
+      if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Soon';
+      const mins = Math.round(diffMs / 60000);
+      const d = Math.floor(mins / 1440);
+      const h = Math.floor((mins % 1440) / 60);
+      const m = mins % 60;
+      if (d > 0) return `${d}d ${h}h`;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m`;
     }
 
-    function formatReset(iso, note) {
-      if (iso) {
-        const diffMs = new Date(iso).getTime() - Date.now();
-        if (Number.isFinite(diffMs) && diffMs > 0) {
-          const mins = Math.round(diffMs / 60000);
-          const days = Math.floor(mins / 1440);
-          const hrs = Math.floor((mins % 1440) / 60);
-          const remMins = mins % 60;
-          const parts = [];
-          if (days > 0) parts.push(`${days}d`);
-          if (hrs > 0) parts.push(`${hrs}h`);
-          if (days === 0 && remMins > 0) parts.push(`${remMins}m`);
-          return `Resets in ${parts.join(' ') || '<1m'} (${new Date(iso).toLocaleString()})`;
-        }
-      }
-      return note || '';
-    }
-
-    function renderMeter(label, bucket, planTier = 'ultra', trackWidthPct = 100) {
-      if (!bucket) return '';
-      const rawPct = Math.max(0, Math.min(100, Number(bucket.pct) || 0));
-      const eqPct = bucket.ultraEqPct != null ? Number(bucket.ultraEqPct) : rawPct;
-      const resetStr = rawPct < 100 ? formatReset(bucket.resetTime, bucket.note) : '';
-      const isScaled = planTier !== 'ultra';
-      const tierName = planTier === 'pro' ? 'Pro' : 'Free';
-      const pctDisplay = isScaled
-        ? `${eqPct.toFixed(1)}% <span style="font-weight:500;color:var(--muted);font-size:11px;">Ultra-eq (${rawPct.toFixed(0)}% of ${tierName})</span>`
-        : `${rawPct.toFixed(1)}%`;
-      const scaledNote = isScaled ? `1/${Math.round(100 / trackWidthPct)}× Ultra cap` : '';
-      return `
-        <div class="meter-row">
-          <div class="meter-meta">
-            <span class="meter-lbl">${label}</span>
-            <span class="meter-pct">${pctDisplay}</span>
-          </div>
-          <div class="meter-track-wrap">
-            <div class="meter-track" style="width:${trackWidthPct}%;min-width:34px;">
-              <div class="meter-fill ${fillClass(rawPct)}" style="width:${rawPct}%"></div>
-            </div>
-            ${scaledNote ? `<span class="meter-scale-tag">${scaledNote}</span>` : ''}
-          </div>
-          ${resetStr ? `<div class="reset-text">${esc(resetStr)}</div>` : ''}
-        </div>
-      `;
-    }
-
-    function renderAccounts(payload) {
+    function renderFleet(payload) {
       const list = payload?.accounts || [];
-      const currentAcct = list.find((a) => a.isCurrent);
+      const curAcct = list.find((a) => a.isCurrent);
       const nextAcct = list.find((a) => a.isNextPreferred);
+      currentNextPreferred = nextAcct || null;
 
-      // Summary #1: Currently In Use
-      if (currentAcct) {
-        document.getElementById('sumCurrent').textContent = currentAcct.email;
-        const h5 = currentAcct.gemini?.fiveHour?.pct;
-        const wk = currentAcct.gemini?.weekly?.pct;
+      // Top Summary #1: Currently In Use
+      if (curAcct) {
+        const c = curAcct.combined;
+        document.getElementById('sumCurrent').textContent = curAcct.email;
         document.getElementById('sumCurrentSub').textContent =
-          `Gemini 5h: ${h5 != null ? h5.toFixed(1) + '%' : '—'} · Weekly: ${wk != null ? wk.toFixed(1) + '%' : '—'}`;
-      } else if (payload?.currentEmail) {
-        document.getElementById('sumCurrent').textContent = payload.currentEmail;
-        document.getElementById('sumCurrentSub').textContent = 'Detected from active local session';
+          `${curAcct.planTier.toUpperCase()} · ${c.weeklyEqPct.toFixed(1)}% Weekly left (${c.usableNowEqPct.toFixed(1)}% ready now · resets in ${formatDuration(curAcct.gemini?.weekly?.resetTime)})`;
       } else {
-        document.getElementById('sumCurrent').textContent = 'Not detected';
-        document.getElementById('sumCurrentSub').textContent = 'Click Switch Classic on any account below';
+        document.getElementById('sumCurrent').textContent = payload?.currentEmail || 'Not detected';
+        document.getElementById('sumCurrentSub').textContent = 'Select any account below to switch';
       }
 
-      // Summary #2: Next Preferred
+      // Top Summary #2: Next Preferred (Green GO!)
+      const heroBtn = document.getElementById('heroCopyBtn');
       if (nextAcct) {
+        const c = nextAcct.combined;
         document.getElementById('sumNext').textContent = nextAcct.email;
-        const h5 = nextAcct.gemini?.fiveHour?.ultraEqPct ?? nextAcct.gemini?.fiveHour?.pct;
-        const wk = nextAcct.gemini?.weekly?.ultraEqPct ?? nextAcct.gemini?.weekly?.pct;
-        const tierLbl = (nextAcct.planTier || 'ultra').toUpperCase();
+        const wkRst = formatDuration(nextAcct.gemini?.weekly?.resetTime);
+        const extra = c.alertState === 'use-soon' ? ` · Resets in ${wkRst} — use before reset!` : ` · Resets in ${wkRst}`;
         document.getElementById('sumNextSub').textContent =
-          `${tierLbl} · Gemini 5h: ${h5 != null ? h5.toFixed(1) + '%' : '—'} · Weekly: ${wk != null ? wk.toFixed(1) + '%' : '—'}`;
+          `${nextAcct.planTier.toUpperCase()} · ${c.weeklyEqPct.toFixed(1)}% Weekly (${c.usableNowEqPct.toFixed(1)}% ready now)${extra}`;
+        heroBtn.disabled = false;
+        heroBtn.textContent = 'Copy Email';
       } else {
         document.getElementById('sumNext').textContent = '—';
         document.getElementById('sumNextSub').textContent = 'Add another account to enable recommendations';
+        heroBtn.disabled = true;
       }
 
-      // Summary #3: Count + timestamp
-      document.getElementById('sumCount').textContent = `${list.length} Account${list.length === 1 ? '' : 's'}`;
-      document.getElementById('sumChecked').textContent = `Checked ${new Date(payload.checkedAt || Date.now()).toLocaleTimeString()} · every 30m`;
+      document.getElementById('lastCheckedFoot').textContent =
+        `${list.length} accounts · Updated ${new Date(payload.checkedAt || Date.now()).toLocaleTimeString()}`;
 
-      const grid = document.getElementById('accountsGrid');
+      const fleet = document.getElementById('fleetList');
       if (list.length === 0) {
-        grid.innerHTML = `
-          <div class="acct-card" style="grid-column:1/-1;border-style:dashed;">
-            <div class="acct-email">No accounts connected yet</div>
-            <div class="acct-name">Click <strong>+ Add Account</strong> above to sign in with Google.</div>
-          </div>`;
+        fleet.innerHTML = `<div class="acct-row"><strong>No accounts connected.</strong> Click <strong>+ Add Account</strong> above.</div>`;
         return;
       }
 
-      grid.innerHTML = list.map((a) => {
+      fleet.innerHTML = list.map((a) => {
+        const c = a.combined || { weeklyPct: 100, weeklyEqPct: 100, fiveHourPct: 100, usableNowPct: 20, usableNowEqPct: 20, savedWeeklyPct: 80, pacePct: 100, alertState: null };
+        const barWidth = a.tierScale?.barWidthPct || 100;
+        const isUltra = a.planTier === 'ultra';
+        const wkReset = formatDuration(a.gemini?.weekly?.resetTime);
+        const h5Reset = formatDuration(a.gemini?.fiveHour?.resetTime);
+
+        // Intuitive semantic colors: ONLY Next Preferred gets Green!
+        let nowColor = 'var(--neutral-now)';
+        let savedColor = 'var(--neutral-saved)';
+        if (a.isNextPreferred) {
+          nowColor = 'var(--go-bright)';
+          savedColor = 'var(--go-saved)';
+        } else if (a.isCurrent) {
+          nowColor = 'var(--active)';
+          savedColor = 'var(--active-saved)';
+        } else if (c.alertState === 'tap-closed') {
+          nowColor = 'var(--danger)';
+          savedColor = 'var(--neutral-saved)';
+        } else if (c.alertState === 'weekly-low') {
+          nowColor = 'var(--warn)';
+          savedColor = 'var(--warn-saved)';
+        }
+
         const badges = [];
-        if (a.isCurrent) badges.push('<span class="pill pill-green">● Currently In Use</span>');
-        if (a.isNextPreferred) badges.push('<span class="pill pill-gold">★ Next Preferred</span>');
-        if (a.isForbidden) badges.push('<span class="pill pill-red">Restricted</span>');
+        if (a.isCurrent) badges.push('<span class="pill pill-active">● IN USE</span>');
+        if (a.isNextPreferred) badges.push('<span class="pill pill-go">★ NEXT PREFERRED · GO</span>');
+        if (c.alertState === 'use-soon') badges.push(`<span class="pill pill-go">USE BEFORE RESET (${esc(wkReset)})</span>`);
+        if (c.alertState === 'tap-closed') badges.push(`<span class="pill pill-danger">🔒 TAP CLOSED · ${esc(h5Reset)}</span>`);
+        if (c.alertState === 'weekly-low') badges.push('<span class="pill pill-warn">⚠ WEEKLY LOW</span>');
+        if (a.isForbidden) badges.push('<span class="pill pill-danger">RESTRICTED</span>');
 
-        const avatarHtml = a.avatarUrl
-          ? `<img class="avatar" src="${esc(a.avatarUrl)}" alt="" referrerpolicy="no-referrer" />`
-          : `<div class="avatar">${esc((a.email || '?')[0].toUpperCase())}</div>`;
+        const bigPct = isUltra
+          ? `${c.weeklyPct.toFixed(1)}% <small>Weekly</small>`
+          : `${c.weeklyEqPct.toFixed(0)}% <small>Ultra-eq (${c.weeklyPct.toFixed(0)}% ${esc(a.planTier === 'pro' ? 'Pro' : 'Free')})</small>`;
 
-        const backup5h = a.backup?.fiveHour?.pct;
-        const backupWk = a.backup?.weekly?.pct;
-        const backupHtml = a.backup
-          ? `<div class="backup-line" title="Shown at 1/10th scale to reflect ~10x smaller capacity compared to Gemini">
-               ${backup5h != null ? `<div class="backup-row">
-                 <span class="backup-lbl">Backup 5h (1/10×)</span>
-                 <div class="backup-track"><div class="backup-fill" style="width:${Math.max(0, Math.min(100, backup5h))}%"></div></div>
-                 <span class="backup-pct">${backup5h.toFixed(0)}%</span>
-               </div>` : ''}
-               ${backupWk != null ? `<div class="backup-row">
-                 <span class="backup-lbl">Backup Wk (1/10×)</span>
-                 <div class="backup-track"><div class="backup-fill" style="width:${Math.max(0, Math.min(100, backupWk))}%"></div></div>
-                 <span class="backup-pct">${backupWk.toFixed(0)}%</span>
-               </div>` : ''}
-             </div>`
+        const subPct = isUltra
+          ? `${c.usableNowPct.toFixed(1)}% ready now · ${c.savedWeeklyPct.toFixed(1)}% saved for week`
+          : `${c.usableNowEqPct.toFixed(1)}% ready now · 1/${Math.round(100 / barWidth)}× Ultra scale`;
+
+        const pacePos = Math.min(99, Math.max(1, c.pacePct));
+        const showPace = Boolean(a.gemini?.weekly?.resetTime);
+
+        const bkWk = a.backup?.weekly?.pct;
+        const bkHtml = bkWk != null
+          ? `<span class="bk-mini" title="Backup tier (1/10th scale)">Backup (1/10×) <span class="bk-track"><span class="bk-fill" style="width:${Math.max(0, Math.min(100, bkWk))}%"></span></span> ${bkWk.toFixed(0)}%</span>`
           : '';
 
-        const primaryBtnClass = a.isNextPreferred ? 'btn btn-gold btn-sm' : 'btn btn-sm';
-
-        const planTier = a.planTier || 'ultra';
-        const barWidth5h = a.tierScale?.barWidthPct || 100;
-        const barWidthWk = a.tierScale?.barWidthPct || 100;
+        const rowCls = a.isNextPreferred ? 'acct-row is-go' : (a.isCurrent ? 'acct-row is-current' : 'acct-row');
+        const swBtnCls = a.isNextPreferred ? 'btn btn-go btn-sm' : 'btn btn-sm';
 
         return `
-          <article class="acct-card ${a.isNextPreferred ? 'is-preferred' : ''}">
-            <div class="acct-top">
-              <div class="acct-id">
-                ${avatarHtml}
-                <div style="min-width:0;">
-                  <div class="acct-email">${esc(a.email)}</div>
-                  ${a.name ? `<div class="acct-name">${esc(a.name)}</div>` : ''}
-                </div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;">
-                <select class="tier-select" title="Auto-detected from Google account subscription (override if needed)" onchange="setTier('${esc(a.email)}', this.value)">
-                  <option value="auto" ${!a.tierOverridden ? 'selected' : ''}>Auto: ${esc(a.tierScale?.label || planTier)}</option>
-                  <option value="ultra" ${a.tierOverridden && planTier === 'ultra' ? 'selected' : ''}>Ultra (1×)</option>
-                  <option value="pro" ${a.tierOverridden && planTier === 'pro' ? 'selected' : ''}>Pro (1/5×)</option>
-                  <option value="free" ${a.tierOverridden && planTier === 'free' ? 'selected' : ''}>Free (1/10×)</option>
+          <article class="${rowCls}">
+            <div class="row-head">
+              <div class="row-id">
+                <span class="email">${esc(a.email)}</span>
+                <select class="tier-select" title="Auto-detected plan tier" onchange="setTier('${esc(a.email)}', this.value)">
+                  <option value="auto" ${!a.tierOverridden ? 'selected' : ''}>${esc(a.tierScale?.label || a.planTier)}</option>
+                  <option value="ultra" ${a.tierOverridden && a.planTier === 'ultra' ? 'selected' : ''}>Ultra (1×)</option>
+                  <option value="pro" ${a.tierOverridden && a.planTier === 'pro' ? 'selected' : ''}>Pro (1/5×)</option>
+                  <option value="free" ${a.tierOverridden && a.planTier === 'free' ? 'selected' : ''}>Free (1/10×)</option>
                 </select>
                 ${badges.join('')}
               </div>
-            </div>
-
-            <div class="quota-block">
-              <div class="quota-title">
-                <span>Gemini Quota</span>
+              <div class="row-nums">
+                <div class="big-pct">${bigPct}</div>
+                <div class="sub-pct">${subPct}</div>
               </div>
-              ${renderMeter('5-Hour Window', a.gemini?.fiveHour, planTier, barWidth5h)}
-              ${renderMeter('Weekly Window', a.gemini?.weekly, planTier, barWidthWk)}
-              ${backupHtml}
             </div>
 
-            <div class="switch-bar">
-              <button class="${primaryBtnClass}" ${a.isActiveClassic ? 'disabled' : ''} onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'classic')">
-                ${a.isActiveClassic ? 'In Use (Classic)' : 'Switch Classic'}
-              </button>
-              <button class="btn btn-sm" ${a.isActiveIde ? 'disabled' : ''} onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'ide')">
-                ${a.isActiveIde ? 'In Use (IDE)' : 'Switch IDE'}
-              </button>
-              <button class="btn btn-sm" ${a.isActiveAgy ? 'disabled' : ''} onclick="switchAcct(this, '${esc(a.id)}', '${esc(a.email)}', 'agy')">
-                ${a.isActiveAgy ? 'In Use (CLI)' : 'Switch CLI'}
-              </button>
+            <div class="bar-line">
+              <div class="tank-wrap">
+                <div class="tank-shell" style="width:${barWidth}%" title="Whole bar = Weekly Tank · Front = Ready Now (5h tap) · Middle = Saved Reserve · Vertical line = 7-Day Pace">
+                  <div class="seg-now" style="width:${c.usableNowPct}%;background:${nowColor}"></div>
+                  <div class="seg-saved" style="width:${c.savedWeeklyPct}%;background:${savedColor}"></div>
+                  ${showPace ? `<div class="pace-pin" style="left:${pacePos}%"></div>` : ''}
+                </div>
+              </div>
+              <div class="row-actions">
+                ${a.isCurrent
+                  ? '<span class="pill pill-active">Active Now</span>'
+                  : `<button class="${swBtnCls}" onclick="copyEmail(this, '${esc(a.email)}')">Copy Email</button>`}
+              </div>
+            </div>
+
+            <div class="row-foot">
+              <span>
+                Weekly resets in <strong>${esc(wkReset)}</strong>${showPace ? ` · Pace line at ${c.pacePct.toFixed(0)}% of week left` : ''}
+                · 5h tap: <strong>${c.alertState === 'tap-closed' ? 'reopens in ' + esc(h5Reset) : c.fiveHourPct.toFixed(0) + '%'}</strong>
+              </span>
+              ${bkHtml}
             </div>
           </article>
         `;
@@ -593,31 +659,23 @@
     }
     window.setTier = setTier;
 
-    async function switchAcct(btn, accountId, email, target) {
+    async function copyEmail(btn, email) {
       const orig = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = 'Switching...';
       try {
-        const res = await fetch(`${serverUrl}/api/accounts/switch`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accountId, target }),
-        });
-        const data = await res.json();
-        if (data.ok) {
-          showToast(`<strong>Switched ${esc(target.toUpperCase())}</strong> to <strong>${esc(email)}</strong>.`);
-          await loadData();
-        } else {
-          showToast(`<strong>Switch failed:</strong> ${esc(data.message || data.error || 'Unknown error')}`);
-        }
-      } catch (err) {
-        showToast(`<strong>Switch error:</strong> ${esc(err.message)}`);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = orig;
+        await navigator.clipboard.writeText(email);
+        btn.textContent = '✓ Copied';
+        showToast(`<strong>Copied ${esc(email)}</strong> — switch safely via Antigravity's profile menu (no app restart/data loss).`);
+        setTimeout(() => { btn.textContent = orig; }, 1800);
+      } catch {
+        showToast(`<strong>Account:</strong> ${esc(email)}`);
       }
     }
-    window.switchAcct = switchAcct;
+    window.copyEmail = copyEmail;
+
+    document.getElementById('heroCopyBtn').addEventListener('click', (e) => {
+      if (!currentNextPreferred) return;
+      copyEmail(e.currentTarget, currentNextPreferred.email);
+    });
 
     let pollTimer = null;
     async function addAccount() {
@@ -626,7 +684,7 @@
         const res = await fetch(`${serverUrl}/api/accounts/login`, { method: 'POST' });
         const data = await res.json();
         if (!data.ok || !data.authUrl) {
-          showToast(`<strong>Could not start sign-in:</strong> ${esc(data.error || 'Check local server.')}`);
+          showToast(`<strong>Could not start sign-in:</strong> ${esc(data.error || 'Check local service.')}`);
           return;
         }
         showToast('<strong>Google Sign-In Ready:</strong> Complete login in the opened tab — quotas will refresh automatically.', data.authUrl);
@@ -646,9 +704,7 @@
               pollTimer = null;
               showToast(`<strong>Sign-in did not complete:</strong> ${esc(st.error || 'Cancelled')}`);
             }
-          } catch {
-            // ignore
-          }
+          } catch {}
         }, 1500);
       } catch (err) {
         showToast(`<strong>Server unreachable:</strong> ${esc(err.message)}`);
@@ -658,25 +714,25 @@
     function updateCountdown() {
       const remMs = Math.max(0, nextRefreshTs - Date.now());
       const mins = Math.ceil(remMs / 60000);
-      document.getElementById('refreshCountdownPill').textContent = `Auto-refresh: ${mins}m`;
+      document.getElementById('refreshCountdownPill').textContent = `Auto: ${mins}m`;
     }
 
     async function loadData() {
       const pill = document.getElementById('statusPill');
-      pill.className = 'pill pill-amber';
-      pill.textContent = 'Refreshing...';
+      pill.className = 'pill pill-neutral';
+      pill.textContent = 'Syncing...';
       try {
         const h = await fetch(`${serverUrl}/api/health`, { signal: AbortSignal.timeout(4000) });
         if (!h.ok) throw new Error('HTTP ' + h.status);
         const data = await fetch(`${serverUrl}/api/accounts`).then((r) => r.json());
-        pill.className = 'pill pill-green';
+        pill.className = 'pill pill-go';
         pill.textContent = 'Live';
         document.getElementById('offlineBanner').classList.add('hidden');
         nextRefreshTs = Date.now() + REFRESH_MS;
         updateCountdown();
-        renderAccounts(data);
+        renderFleet(data);
       } catch {
-        pill.className = 'pill pill-amber';
+        pill.className = 'pill pill-warn';
         pill.textContent = 'Offline';
         document.getElementById('offlineBanner').classList.remove('hidden');
       }

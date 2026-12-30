@@ -213,35 +213,83 @@ function parseAccountQuotas(quota, factor = 1.0) {
 }
 
 const TIER_PRIORITY = { ultra: 0, pro: 1, free: 2 };
+const BURST_SHARE_OF_WEEKLY = 20.0; // 1 full 5h burst ≈ 20% (1/5th) of Weekly tank
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function computeCombinedMetrics(account) {
+  const wk = Math.max(0, Math.min(100, account.gemini?.weekly?.pct ?? 100));
+  const h5 = Math.max(0, Math.min(100, account.gemini?.fiveHour?.pct ?? 100));
+  const factor = account.tierScale?.factor ?? 1.0;
+
+  // Ready Right Now = capped by both weekly remaining and 5h tap (20% of weekly)
+  const usableNowPct = Math.round(Math.min(wk, (h5 / 100) * BURST_SHARE_OF_WEEKLY) * 10) / 10;
+  const savedWeeklyPct = Math.round(Math.max(0, wk - usableNowPct) * 10) / 10;
+
+  // 7-day pace line = % of week remaining until weekly reset
+  let weeklyHoursLeft = 168;
+  const wkResetIso = account.gemini?.weekly?.resetTime || '';
+  if (wkResetIso) {
+    const diffMs = new Date(wkResetIso).getTime() - Date.now();
+    if (Number.isFinite(diffMs) && diffMs > 0) {
+      weeklyHoursLeft = Math.min(168, diffMs / (60 * 60 * 1000));
+    }
+  }
+  const pacePct = Math.round((weeklyHoursLeft / 168) * 1000) / 10;
+
+  // Surplus fuel that will expire soon if unused (e.g. 74.9% left with only 17% of week left)
+  const surplusPct = Math.round((wk - pacePct) * 10) / 10;
+
+  let alertState = null;
+  if (h5 < 5) alertState = 'tap-closed';
+  else if (wk < 25) alertState = 'weekly-low';
+  else if (surplusPct >= 25 && weeklyHoursLeft <= 72) alertState = 'use-soon';
+
+  return {
+    weeklyPct: wk,
+    weeklyEqPct: Math.round(wk * factor * 10) / 10,
+    fiveHourPct: h5,
+    usableNowPct,
+    usableNowEqPct: Math.round(usableNowPct * factor * 10) / 10,
+    savedWeeklyPct,
+    savedWeeklyEqPct: Math.round(savedWeeklyPct * factor * 10) / 10,
+    pacePct,
+    weeklyHoursLeft: Math.round(weeklyHoursLeft * 10) / 10,
+    surplusPct,
+    alertState,
+  };
+}
 
 function hasUsableGeminiQuota(account) {
   if (account.isForbidden) return false;
   const h5 = account.gemini?.fiveHour?.pct ?? 100;
   const wk = account.gemini?.weekly?.pct ?? 100;
-  return h5 >= 5 && wk >= 5;
-}
-
-function geminiRawScore(account) {
-  if (account.isForbidden) return -1;
-  const h5 = account.gemini?.fiveHour?.pct ?? 100;
-  const wk = account.gemini?.weekly?.pct ?? 100;
-  return h5 * 0.65 + wk * 0.35;
-}
-
-function compareWithinTier(a, b) {
-  const diff = geminiRawScore(b) - geminiRawScore(a);
-  if (Math.abs(diff) > 0.01) return diff;
-  const h5Diff = (b.gemini?.fiveHour?.pct ?? 100) - (a.gemini?.fiveHour?.pct ?? 100);
-  if (Math.abs(h5Diff) > 0.01) return h5Diff;
-  return (b.gemini?.weekly?.pct ?? 100) - (a.gemini?.weekly?.pct ?? 100);
+  return h5 >= 10 && wk >= 5;
 }
 
 /**
- * Strict tier-first waterfall for Next Preferred switch:
- * 1. Check all non-current Ultra accounts with usable Gemini quota -> pick highest.
- * 2. Only if all Ultra are used up, check Pro accounts with usable quota -> pick highest.
+ * Weekly-First score within a tier:
+ * - Primary: Weekly remaining % (so we never drain an already low weekly tank)
+ * - Smart surplus bonus: accounts with large unused weekly fuel resetting soon get priority so fuel isn't wasted!
+ * - Secondary: Ready-now 5h tap %
+ */
+function weeklyFirstScore(account) {
+  if (account.isForbidden) return -1;
+  const m = account.combined;
+  const expiringBonus = m.surplusPct > 20 && m.weeklyHoursLeft <= 72 ? Math.min(25, m.surplusPct * 0.35) : 0;
+  return m.weeklyPct + expiringBonus + m.usableNowPct * 0.25;
+}
+
+function compareWithinTier(a, b) {
+  const diff = weeklyFirstScore(b) - weeklyFirstScore(a);
+  if (Math.abs(diff) > 0.01) return diff;
+  return (b.combined?.weeklyPct ?? 0) - (a.combined?.weeklyPct ?? 0);
+}
+
+/**
+ * Strict tier-first waterfall for Next Preferred switch (Weekly-First inside each tier):
+ * 1. Check all non-current Ultra accounts with usable 5h tap & Weekly quota -> pick highest Weekly-first score.
+ * 2. Only if all Ultra are used up, check Pro accounts -> pick highest.
  * 3. Only if all Ultra & Pro are used up, check Free accounts -> pick highest.
- * 4. If all tiers are exhausted, fall back to Ultra -> Pro -> Free by highest remaining %.
  */
 function pickNextPreferred(accounts) {
   const pool = accounts.filter((a) => !a.isCurrent && !a.isForbidden);
@@ -296,7 +344,7 @@ async function getAccountsPayload() {
     const isActiveIde = Boolean(a.is_active_ide) || (Boolean(activeIdeEmail) && emailLower === activeIdeEmail);
     const isActiveAgy = Boolean(a.is_active_agy) || (Boolean(activeAgyEmail) && emailLower === activeAgyEmail);
 
-    return {
+    const acct = {
       id: a.id || email,
       email,
       name: a.name || '',
@@ -315,7 +363,10 @@ async function getAccountsPayload() {
       backup,
       checkedAt: a.quota?.subscription_status?.checked_at || null,
       isNextPreferred: false,
+      combined: null,
     };
+    acct.combined = computeCombinedMetrics(acct);
+    return acct;
   });
 
   // Strict tier-first waterfall: Ultra (usable) -> Pro (usable) -> Free (usable)
@@ -486,16 +537,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/accounts/switch' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      const accountId = String(body.accountId || '').trim();
-      const target = ['classic', 'ide', 'agy'].includes(body.target) ? body.target : 'classic';
-      if (!accountId) return sendJson(req, res, 400, { ok: false, error: 'Missing accountId' });
-      const r = await runCli(['account', 'switch', accountId, '--target', target], 30_000);
-      return sendJson(req, res, r.ok ? 200 : 500, {
-        ok: r.ok,
-        target,
-        accountId,
-        message: r.stdout || r.stderr,
+      return sendJson(req, res, 410, {
+        ok: false,
+        error: 'Automated kill-and-relaunch switching is disabled to protect your active Antigravity sessions. Switch accounts safely via Antigravity\'s own profile menu.',
       });
     }
 
