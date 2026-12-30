@@ -195,14 +195,54 @@ function parseAccountQuotas(quota) {
   return { gemini, backup };
 }
 
-function geminiAvailabilityScore(account) {
+const TIER_PRIORITY = { ultra: 0, pro: 1, free: 2 };
+
+function hasUsableGeminiQuota(account) {
+  if (account.isForbidden) return false;
+  const h5 = account.gemini?.fiveHour?.pct ?? 100;
+  const wk = account.gemini?.weekly?.pct ?? 100;
+  return h5 >= 5 && wk >= 5;
+}
+
+function geminiRawScore(account) {
   if (account.isForbidden) return -1;
   const h5 = account.gemini?.fiveHour?.pct ?? 100;
   const wk = account.gemini?.weekly?.pct ?? 100;
-  const mult = account.tierScale?.factor ?? 1.0;
-  // Penalize accounts near 0% on 5-hour window heavily, and weight by true Ultra (1x) vs Pro (0.2x) capacity
-  const base = h5 < 5 ? h5 * 0.1 + wk * 0.05 : h5 * 0.65 + wk * 0.35;
-  return base * mult;
+  return h5 * 0.65 + wk * 0.35;
+}
+
+function compareWithinTier(a, b) {
+  const diff = geminiRawScore(b) - geminiRawScore(a);
+  if (Math.abs(diff) > 0.01) return diff;
+  const h5Diff = (b.gemini?.fiveHour?.pct ?? 100) - (a.gemini?.fiveHour?.pct ?? 100);
+  if (Math.abs(h5Diff) > 0.01) return h5Diff;
+  return (b.gemini?.weekly?.pct ?? 100) - (a.gemini?.weekly?.pct ?? 100);
+}
+
+/**
+ * Strict tier-first waterfall for Next Preferred switch:
+ * 1. Check all non-current Ultra accounts with usable Gemini quota -> pick highest.
+ * 2. Only if all Ultra are used up, check Pro accounts with usable quota -> pick highest.
+ * 3. Only if all Ultra & Pro are used up, check Free accounts -> pick highest.
+ * 4. If all tiers are exhausted, fall back to Ultra -> Pro -> Free by highest remaining %.
+ */
+function pickNextPreferred(accounts) {
+  const pool = accounts.filter((a) => !a.isCurrent && !a.isForbidden);
+  for (const tier of ['ultra', 'pro', 'free']) {
+    const usable = pool.filter((a) => a.planTier === tier && hasUsableGeminiQuota(a));
+    if (usable.length > 0) {
+      usable.sort(compareWithinTier);
+      return usable[0];
+    }
+  }
+  for (const tier of ['ultra', 'pro', 'free']) {
+    const anyInTier = pool.filter((a) => a.planTier === tier);
+    if (anyInTier.length > 0) {
+      anyInTier.sort(compareWithinTier);
+      return anyInTier[0];
+    }
+  }
+  return null;
 }
 
 async function getAccountsPayload() {
@@ -257,21 +297,21 @@ async function getAccountsPayload() {
     };
   });
 
-  // Determine the single Next Preferred account to switch to (highest Gemini score among non-current accounts)
-  const candidates = accounts
-    .filter((a) => !a.isCurrent && !a.isForbidden)
-    .sort((a, b) => geminiAvailabilityScore(b) - geminiAvailabilityScore(a));
-  const nextPreferredId = candidates[0]?.id || null;
+  // Strict tier-first waterfall: Ultra (usable) -> Pro (usable) -> Free (usable)
+  const nextPreferred = pickNextPreferred(accounts);
+  const nextPreferredId = nextPreferred?.id || null;
 
   for (const a of accounts) {
     a.isNextPreferred = Boolean(nextPreferredId && a.id === nextPreferredId);
   }
 
-  // Order: Currently In Use first -> Next Preferred second -> Remaining by Gemini score descending
+  // Order: Currently In Use first -> Next Preferred second -> Ultra -> Pro -> Free (highest quota first within each tier)
   accounts.sort((a, b) => {
     if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
     if (a.isNextPreferred !== b.isNextPreferred) return a.isNextPreferred ? -1 : 1;
-    return geminiAvailabilityScore(b) - geminiAvailabilityScore(a);
+    const tDiff = (TIER_PRIORITY[a.planTier] ?? 9) - (TIER_PRIORITY[b.planTier] ?? 9);
+    if (tDiff !== 0) return tDiff;
+    return compareWithinTier(a, b);
   });
 
   lastPollAt = Date.now();
@@ -279,7 +319,7 @@ async function getAccountsPayload() {
   return {
     accounts,
     currentEmail: activeClassicEmail || activeIdeEmail || activeAgyEmail || null,
-    nextPreferredEmail: candidates[0]?.email || null,
+    nextPreferredEmail: nextPreferred?.email || null,
     current: {
       classic: activeClassicEmail || null,
       ide: activeIdeEmail || null,
