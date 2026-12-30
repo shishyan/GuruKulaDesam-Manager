@@ -26,6 +26,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.GKD_MANAGER_PORT || 47890);
 const HOST = '127.0.0.1';
 const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
+const ALERT_WATCH_INTERVAL_MS = 10 * 60 * 1000; // 10-minute early-warning watch
+const LOW_5H_THRESHOLD_PCT = 15;
+const CRITICAL_5H_THRESHOLD_PCT = 5;
+const ICON_PATH = path.join(__dirname, 'icon.svg');
 const BURST_SHARE_OF_WEEKLY = 20.0; // 1 full 5h burst = 1/5th (20%) of weekly tank
 const BUFFER_MULTIPLIER = 1.10; // +10% safety margin on consumption rate
 
@@ -51,6 +55,71 @@ const ALLOWED_ORIGINS = new Set([
 
 let activeLogin = { state: 'idle', authUrl: null, email: null, error: null, child: null };
 let lastPollAt = Date.now();
+const sentAlerts = new Set();
+
+function sendDesktopNotification(title, body, urgency = 'normal') {
+  const args = [
+    '--app-name=GuruKulaDesam Quota Monitor',
+    `--urgency=${urgency}`,
+    '-t',
+    urgency === 'critical' ? '15000' : '9000',
+  ];
+  if (fs.existsSync(ICON_PATH)) args.push('-i', ICON_PATH);
+  args.push(title, body);
+  execFile('notify-send', args, { timeout: 5000 }, () => {});
+}
+
+function evaluateEarlyWarnings(accounts, nextPreferredEmail) {
+  const current = accounts.find((a) => a.isCurrent);
+  const nextAcct = accounts.find((a) => a.email === nextPreferredEmail);
+  const nextHint = nextAcct
+    ? `Switch next to ${nextAcct.email} (${Math.round(nextAcct.combined.weeklyPct)}% weekly).`
+    : 'Check GuruKulaDesam Quota Monitor for your next account.';
+
+  if (current) {
+    const h5 = current.combined.fiveHourPct;
+    const wk = current.combined.weeklyPct;
+    const winKey = current.combined.h5ResetIso || new Date().toISOString().slice(0, 13);
+
+    if (h5 <= CRITICAL_5H_THRESHOLD_PCT || wk <= CRITICAL_5H_THRESHOLD_PCT) {
+      const k = `crit:${current.email}:${winKey}`;
+      if (!sentAlerts.has(k)) {
+        sentAlerts.add(k);
+        sendDesktopNotification(
+          'Quota Almost Empty — Switch Now',
+          `${current.email} is at ${Math.round(h5)}% (5h) / ${Math.round(wk)}% (weekly). Finish this step — ${nextHint}`,
+          'critical',
+        );
+      }
+    } else if (h5 <= LOW_5H_THRESHOLD_PCT) {
+      const k = `low:${current.email}:${winKey}`;
+      if (!sentAlerts.has(k)) {
+        sentAlerts.add(k);
+        sendDesktopNotification(
+          '5-Hour Quota Below 15% — Plan Switch',
+          `${current.email} has ${Math.round(h5)}% left in its 5h tap. ${nextHint}`,
+          'normal',
+        );
+      }
+    }
+  }
+
+  // Once-per-day expiring surplus nudge: Ultra account with >=40% weekly expiring in <=24h and not currently active
+  const todayKey = new Date().toISOString().slice(0, 10);
+  for (const a of accounts) {
+    if (a.planTier === 'ultra' && !a.isCurrent && a.combined.weeklyPct >= 40 && a.combined.weeklyHoursLeft <= 24) {
+      const k = `exp:${a.email}:${todayKey}`;
+      if (!sentAlerts.has(k)) {
+        sentAlerts.add(k);
+        sendDesktopNotification(
+          'Ultra Quota Expiring Within 24h',
+          `${a.email} still has ${Math.round(a.combined.weeklyPct)}% weekly quota resetting soon — switch to it so it isn't wasted.`,
+          'normal',
+        );
+      }
+    }
+  }
+}
 
 function setCors(req, res) {
   const origin = req.headers.origin;
@@ -557,6 +626,7 @@ async function getAccountsPayload() {
   });
 
   lastPollAt = Date.now();
+  evaluateEarlyWarnings(accounts, nextPreferredEmail);
 
   return {
     accounts,
@@ -648,6 +718,15 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, { ok: true, email, tier });
     }
 
+    if (pathname === '/api/test-notification' && req.method === 'POST') {
+      sendDesktopNotification(
+        'GuruKulaDesam Quota Monitor Active',
+        'Desktop early-warnings enabled: alerts at 15% (low) and 5% (critical) 5h quota, plus 24h expiring Ultra reminders.',
+        'normal',
+      );
+      return sendJson(req, res, 200, { ok: true });
+    }
+
     if (pathname === '/api/accounts/login' && req.method === 'POST') {
       const result = await startGoogleOAuthLogin();
       return sendJson(req, res, result.ok ? 200 : 500, result);
@@ -695,12 +774,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Background 30-minute refresh & history logging
+// Background 10-minute early-warning watch + quota history tracking
 setInterval(() => {
   getAccountsPayload().catch(() => {});
-}, REFRESH_INTERVAL_MS);
+}, ALERT_WATCH_INTERVAL_MS);
 
 server.listen(PORT, HOST, () => {
-  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (30m auto-refresh + unified pool forecast)`);
+  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (10m early-warning watch + 30m UI/cloud sync)`);
   ensureCoreRunning().then(() => getAccountsPayload().catch(() => {})).catch(() => {});
 });
