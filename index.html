@@ -411,20 +411,26 @@
       return note || '';
     }
 
-    function renderMeter(label, bucket, trackWidthPct = 100) {
+    function renderMeter(label, bucket, planTier = 'ultra', trackWidthPct = 100) {
       if (!bucket) return '';
-      const pct = Math.max(0, Math.min(100, Number(bucket.pct) || 0));
-      const resetStr = pct < 100 ? formatReset(bucket.resetTime, bucket.note) : '';
-      const scaledNote = trackWidthPct < 100 ? `1/${Math.round(100 / trackWidthPct)}× Ultra cap` : '';
+      const rawPct = Math.max(0, Math.min(100, Number(bucket.pct) || 0));
+      const eqPct = bucket.ultraEqPct != null ? Number(bucket.ultraEqPct) : rawPct;
+      const resetStr = rawPct < 100 ? formatReset(bucket.resetTime, bucket.note) : '';
+      const isScaled = planTier !== 'ultra';
+      const tierName = planTier === 'pro' ? 'Pro' : 'Free';
+      const pctDisplay = isScaled
+        ? `${eqPct.toFixed(1)}% <span style="font-weight:500;color:var(--muted);font-size:11px;">Ultra-eq (${rawPct.toFixed(0)}% of ${tierName})</span>`
+        : `${rawPct.toFixed(1)}%`;
+      const scaledNote = isScaled ? `1/${Math.round(100 / trackWidthPct)}× Ultra cap` : '';
       return `
         <div class="meter-row">
           <div class="meter-meta">
             <span class="meter-lbl">${label}</span>
-            <span class="meter-pct">${pct.toFixed(1)}%</span>
+            <span class="meter-pct">${pctDisplay}</span>
           </div>
           <div class="meter-track-wrap">
             <div class="meter-track" style="width:${trackWidthPct}%;min-width:34px;">
-              <div class="meter-fill ${fillClass(pct)}" style="width:${pct}%"></div>
+              <div class="meter-fill ${fillClass(rawPct)}" style="width:${rawPct}%"></div>
             </div>
             ${scaledNote ? `<span class="meter-scale-tag">${scaledNote}</span>` : ''}
           </div>
@@ -456,10 +462,11 @@
       // Summary #2: Next Preferred
       if (nextAcct) {
         document.getElementById('sumNext').textContent = nextAcct.email;
-        const h5 = nextAcct.gemini?.fiveHour?.pct;
-        const wk = nextAcct.gemini?.weekly?.pct;
+        const h5 = nextAcct.gemini?.fiveHour?.ultraEqPct ?? nextAcct.gemini?.fiveHour?.pct;
+        const wk = nextAcct.gemini?.weekly?.ultraEqPct ?? nextAcct.gemini?.weekly?.pct;
+        const tierLbl = (nextAcct.planTier || 'ultra').toUpperCase();
         document.getElementById('sumNextSub').textContent =
-          `Gemini 5h: ${h5 != null ? h5.toFixed(1) + '%' : '—'} · Weekly: ${wk != null ? wk.toFixed(1) + '%' : '—'}`;
+          `${tierLbl} · Gemini 5h: ${h5 != null ? h5.toFixed(1) + '%' : '—'} · Weekly: ${wk != null ? wk.toFixed(1) + '%' : '—'}`;
       } else {
         document.getElementById('sumNext').textContent = '—';
         document.getElementById('sumNextSub').textContent = 'Add another account to enable recommendations';
@@ -523,10 +530,11 @@
                 </div>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;">
-                <select class="tier-select" title="Account plan scale (Pro = 1/5× bar length vs Ultra)" onchange="setTier('${esc(a.email)}', this.value)">
-                  <option value="ultra" ${planTier === 'ultra' ? 'selected' : ''}>Ultra (1×)</option>
-                  <option value="pro" ${planTier === 'pro' ? 'selected' : ''}>Pro (1/5×)</option>
-                  <option value="free" ${planTier === 'free' ? 'selected' : ''}>Free (1/10×)</option>
+                <select class="tier-select" title="Auto-detected from Google account subscription (override if needed)" onchange="setTier('${esc(a.email)}', this.value)">
+                  <option value="auto" ${!a.tierOverridden ? 'selected' : ''}>Auto: ${esc(a.tierScale?.label || planTier)}</option>
+                  <option value="ultra" ${a.tierOverridden && planTier === 'ultra' ? 'selected' : ''}>Ultra (1×)</option>
+                  <option value="pro" ${a.tierOverridden && planTier === 'pro' ? 'selected' : ''}>Pro (1/5×)</option>
+                  <option value="free" ${a.tierOverridden && planTier === 'free' ? 'selected' : ''}>Free (1/10×)</option>
                 </select>
                 ${badges.join('')}
               </div>
@@ -536,8 +544,8 @@
               <div class="quota-title">
                 <span>Gemini Quota</span>
               </div>
-              ${renderMeter('5-Hour Window', a.gemini?.fiveHour, barWidth5h)}
-              ${renderMeter('Weekly Window', a.gemini?.weekly, barWidthWk)}
+              ${renderMeter('5-Hour Window', a.gemini?.fiveHour, planTier, barWidth5h)}
+              ${renderMeter('Weekly Window', a.gemini?.weekly, planTier, barWidthWk)}
               ${backupHtml}
             </div>
 

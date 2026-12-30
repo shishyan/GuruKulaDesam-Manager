@@ -34,34 +34,48 @@ const CLASSIC_STORAGE_PATH = path.join(os.homedir(), '.config', 'Antigravity', '
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'GuruKulaDesam-Manager');
 const TIERS_FILE = path.join(CONFIG_DIR, 'account-tiers.json');
 
-const DEFAULT_ACCOUNT_TIERS = {
-  'shishyan@gmail.com': 'ultra',
-  'sashanaga@gmail.com': 'ultra',
-  'nagaraj957@gmail.com': 'ultra',
-  'gurukuladesam@gmail.com': 'pro',
-};
-
 const TIER_SCALE = {
   ultra: { label: 'Ultra', factor: 1.0, barWidthPct: 100 },
   pro: { label: 'Pro (1/5×)', factor: 0.2, barWidthPct: 20 },
   free: { label: 'Free (1/10×)', factor: 0.1, barWidthPct: 10 },
 };
 
-function loadAccountTiers() {
+/**
+ * Automatically detect Ultra vs Pro vs Free from live Google subscription metadata:
+ * - Known 'ultra' -> ultra
+ * - Known 'pro'   -> pro
+ * - Paid tier ID unrecognized by legacy parser (Google AI Ultra tier ID) -> ultra
+ * - Otherwise -> free
+ */
+function detectPlanTier(quota) {
+  const rawTier = String(quota?.subscription_tier || '').toLowerCase();
+  const status = quota?.subscription_status || {};
+  if (rawTier === 'ultra') return 'ultra';
+  if (rawTier === 'pro') return 'pro';
+  if (status.source === 'paid-tier-id' && status.observation_status === 'unrecognized') {
+    return 'ultra';
+  }
+  return 'free';
+}
+
+function loadManualTierOverrides() {
   try {
     if (fs.existsSync(TIERS_FILE)) {
-      const saved = JSON.parse(fs.readFileSync(TIERS_FILE, 'utf-8'));
-      return { ...DEFAULT_ACCOUNT_TIERS, ...saved };
+      return JSON.parse(fs.readFileSync(TIERS_FILE, 'utf-8')) || {};
     }
   } catch {
     // ignore
   }
-  return { ...DEFAULT_ACCOUNT_TIERS };
+  return {};
 }
 
 function saveAccountTier(email, tier) {
-  const tiers = loadAccountTiers();
-  tiers[email.toLowerCase()] = tier;
+  const tiers = loadManualTierOverrides();
+  if (tier === 'auto') {
+    delete tiers[email.toLowerCase()];
+  } else {
+    tiers[email.toLowerCase()] = tier;
+  }
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
   fs.writeFileSync(TIERS_FILE, JSON.stringify(tiers, null, 2));
   return tiers;
@@ -164,31 +178,34 @@ function detectActiveClassicEmailFromDisk() {
   return '';
 }
 
-function extractBucket(buckets, win) {
+function extractBucket(buckets, win, factor = 1.0) {
   const b = (Array.isArray(buckets) ? buckets : []).find((x) => x.window === win);
   if (!b) return null;
+  const rawPct = Math.round((Number(b.remaining_fraction) || 0) * 1000) / 10;
+  const ultraEqPct = Math.round(rawPct * factor * 10) / 10;
   return {
-    pct: Math.round((Number(b.remaining_fraction) || 0) * 1000) / 10,
+    pct: rawPct,
+    ultraEqPct,
     resetTime: b.reset_time || '',
     note: b.description || '',
     observedAt: b.observed_at || null,
   };
 }
 
-function parseAccountQuotas(quota) {
+function parseAccountQuotas(quota, factor = 1.0) {
   const groups = Array.isArray(quota?.quota_groups) ? quota.quota_groups : [];
   const geminiGroup = groups.find((g) => (g.display_name || '').toLowerCase().includes('gemini'));
   const backupGroup = groups.find((g) => g !== geminiGroup);
 
   const gemini = {
-    fiveHour: geminiGroup ? extractBucket(geminiGroup.buckets, '5h') : null,
-    weekly: geminiGroup ? extractBucket(geminiGroup.buckets, 'weekly') : null,
+    fiveHour: geminiGroup ? extractBucket(geminiGroup.buckets, '5h', factor) : null,
+    weekly: geminiGroup ? extractBucket(geminiGroup.buckets, 'weekly', factor) : null,
   };
 
   const backup = backupGroup
     ? {
-        fiveHour: extractBucket(backupGroup.buckets, '5h'),
-        weekly: extractBucket(backupGroup.buckets, 'weekly'),
+        fiveHour: extractBucket(backupGroup.buckets, '5h', factor * 0.1),
+        weekly: extractBucket(backupGroup.buckets, 'weekly', factor * 0.1),
       }
     : null;
 
@@ -265,14 +282,16 @@ async function getAccountsPayload() {
   const activeIdeEmail = (cliIde?.email || '').toLowerCase();
   const activeAgyEmail = (cliAgy?.email || '').toLowerCase();
 
-  const tierMap = loadAccountTiers();
+  const manualOverrides = loadManualTierOverrides();
   const rawList = safeJson(listRes.stdout, []);
   const accounts = (Array.isArray(rawList) ? rawList : []).map((a) => {
     const email = (a.email || '').trim();
     const emailLower = email.toLowerCase();
-    const { gemini, backup } = parseAccountQuotas(a.quota);
-    const planTier = TIER_SCALE[tierMap[emailLower]] ? tierMap[emailLower] : 'ultra';
+    const detectedTier = detectPlanTier(a.quota);
+    const manualTier = manualOverrides[emailLower];
+    const planTier = TIER_SCALE[manualTier] ? manualTier : detectedTier;
     const tierScale = TIER_SCALE[planTier];
+    const { gemini, backup } = parseAccountQuotas(a.quota, tierScale.factor);
     const isActiveClassic = Boolean(a.is_active || a.is_active_classic) || (Boolean(activeClassicEmail) && emailLower === activeClassicEmail);
     const isActiveIde = Boolean(a.is_active_ide) || (Boolean(activeIdeEmail) && emailLower === activeIdeEmail);
     const isActiveAgy = Boolean(a.is_active_agy) || (Boolean(activeAgyEmail) && emailLower === activeAgyEmail);
@@ -283,6 +302,8 @@ async function getAccountsPayload() {
       name: a.name || '',
       avatarUrl: a.avatar_url || '',
       planTier,
+      detectedTier,
+      tierOverridden: Boolean(manualTier),
       tierScale,
       status: a.status || 'active',
       isForbidden: Boolean(a.quota?.is_forbidden),
@@ -458,7 +479,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/accounts/tier' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const email = String(body.email || '').trim().toLowerCase();
-      const tier = ['ultra', 'pro', 'free'].includes(body.tier) ? body.tier : 'ultra';
+      const tier = ['auto', 'ultra', 'pro', 'free'].includes(body.tier) ? body.tier : 'auto';
       if (!email) return sendJson(req, res, 400, { ok: false, error: 'Missing email' });
       saveAccountTier(email, tier);
       return sendJson(req, res, 200, { ok: true, email, tier });
