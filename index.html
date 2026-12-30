@@ -6,98 +6,91 @@
   <title>GuruKulaDesam Quota Monitor</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <style>
-    /* ============================================================
-       INTUITIVE COLOR SEMANTICS (BOTH LIGHT & DARK)
-       - EMERALD GREEN : Strictly "GO / NEXT PREFERRED SWITCH"
-       - CALM BLUE     : "CURRENTLY IN USE" (steady, active)
-       - AMBER         : "CAUTION / WEEKLY LOW"
-       - CORAL RED     : "STOP / 5H TAP LOCKED"
-       - NEUTRAL SLATE : Everything else (calm, zero visual noise)
-       ============================================================ */
     :root, [data-theme="light"] {
-      --bg: #f6f7f5;
-      --surface: #ffffff;
-      --surface-2: #f1f3f0;
-      --border: #e3e6e1;
-      --border-strong: #cfd4cd;
-      --text: #111827;
-      --muted: #6b7280;
-      --subtle: #9ca3af;
+      --bg: #fbf7ef;
+      --surface: rgba(255, 253, 248, 0.94);
+      --surface-2: #f4ecdc;
+      --border: #e6dcc8;
+      --border-strong: #d5c5a6;
+      --text: #221c14;
+      --muted: #6d6253;
+      --subtle: #9a8d7a;
 
-      --tank-bg: #e7eae6;
-      --tank-border: #d5dad4;
-      --neutral-now: #64748b;
-      --neutral-saved: #cbd5e1;
+      --saffron: #b46918;
+      --gold: #c68b2c;
+      --gold-soft: rgba(198, 139, 44, 0.12);
+      --gold-border: rgba(198, 139, 44, 0.55);
 
-      --go: #059669;
-      --go-bright: #10b981;
-      --go-saved: #a7f3d0;
-      --go-surface: #ecfdf5;
-      --go-border: #34d399;
-      --go-text: #065f46;
+      /* Universal Intuitive Bar Palette (same across ALL accounts) */
+      --bar-blue: #2563eb;       /* 5-Hour quota usable right now */
+      --bar-green: #16a34a;      /* Available weekly reserve minus 5h */
+      --bar-empty: #ebe4d6;      /* Used this week */
+      --bar-border: #d8cdb8;
+      --day-tick: rgba(255, 253, 248, 0.72);
 
-      --active: #2563eb;
-      --active-saved: #bfdbfe;
-      --active-surface: #eff6ff;
-      --active-border: #93c5fd;
-      --active-text: #1d4ed8;
+      --ok-bg: #eefaf2;
+      --ok-border: #86efac;
+      --ok-text: #166534;
 
-      --warn: #d97706;
-      --warn-saved: #fde68a;
-      --warn-surface: #fffbeb;
+      --warn-bg: #fef7e6;
+      --warn-border: #f3c86b;
       --warn-text: #92400e;
 
-      --danger: #dc2626;
-      --danger-surface: #fef2f2;
+      --danger-bg: #fef2f2;
+      --danger-border: #fca5a5;
       --danger-text: #991b1b;
 
-      --pace-line: #111827;
-      --pace-glow: rgba(255, 255, 255, 0.9);
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-      --go-shadow: 0 6px 22px rgba(16, 185, 129, 0.14);
+      --cur-bg: #eff6ff;
+      --cur-border: #93c5fd;
+      --cur-text: #1d4ed8;
+
+      --ornament: #b8842e;
+      --ornament-opacity: 0.13;
+      --shadow: 0 2px 10px rgba(82, 58, 22, 0.05);
+      --focus-shadow: 0 8px 26px rgba(198, 139, 44, 0.15);
     }
 
     [data-theme="dark"] {
-      --bg: #0b0e14;
-      --surface: #121622;
-      --surface-2: #191f30;
-      --border: #232a3d;
-      --border-strong: #323c56;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --subtle: #64748b;
+      --bg: #100e0b;
+      --surface: rgba(24, 21, 17, 0.94);
+      --surface-2: #221d16;
+      --border: #332c22;
+      --border-strong: #4a3f2f;
+      --text: #f5efe4;
+      --muted: #a89d8b;
+      --subtle: #786e5e;
 
-      --tank-bg: #1c2233;
-      --tank-border: #29324a;
-      --neutral-now: #8896b0;
-      --neutral-saved: #303a52;
+      --saffron: #f0b254;
+      --gold: #eab34d;
+      --gold-soft: rgba(234, 179, 77, 0.12);
+      --gold-border: rgba(234, 179, 77, 0.55);
 
-      --go: #10b981;
-      --go-bright: #34d399;
-      --go-saved: rgba(16, 185, 129, 0.28);
-      --go-surface: rgba(16, 185, 129, 0.08);
-      --go-border: rgba(52, 211, 153, 0.65);
-      --go-text: #6ee7b7;
+      --bar-blue: #3b82f6;
+      --bar-green: #22c55e;
+      --bar-empty: #252019;
+      --bar-border: #3a3227;
+      --day-tick: rgba(16, 14, 11, 0.55);
 
-      --active: #3b82f6;
-      --active-saved: rgba(59, 130, 246, 0.26);
-      --active-surface: rgba(59, 130, 246, 0.08);
-      --active-border: rgba(96, 165, 250, 0.45);
-      --active-text: #93c5fd;
+      --ok-bg: rgba(22, 163, 74, 0.12);
+      --ok-border: rgba(74, 222, 128, 0.45);
+      --ok-text: #86efac;
 
-      --warn: #f59e0b;
-      --warn-saved: rgba(245, 158, 11, 0.24);
-      --warn-surface: rgba(245, 158, 11, 0.10);
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(251, 191, 36, 0.45);
       --warn-text: #fcd34d;
 
-      --danger: #ef4444;
-      --danger-surface: rgba(239, 68, 68, 0.12);
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --danger-border: rgba(248, 113, 113, 0.45);
       --danger-text: #fca5a5;
 
-      --pace-line: #ffffff;
-      --pace-glow: rgba(0, 0, 0, 0.6);
-      --shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-      --go-shadow: 0 8px 28px rgba(16, 185, 129, 0.12);
+      --cur-bg: rgba(59, 130, 246, 0.14);
+      --cur-border: rgba(96, 165, 250, 0.45);
+      --cur-text: #93c5fd;
+
+      --ornament: #e0a94c;
+      --ornament-opacity: 0.10;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+      --focus-shadow: 0 8px 28px rgba(234, 179, 77, 0.14);
     }
 
     * { box-sizing: border-box; }
@@ -108,16 +101,47 @@
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-      transition: background 0.18s ease, color 0.18s ease;
+      position: relative;
+      overflow-x: hidden;
     }
     button { font-family: inherit; cursor: pointer; }
-    a { color: var(--go); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+
+    /* Sacred Gurukulam Floral & Mandala Corner Ornaments */
+    .mandala-corner {
+      position: fixed;
+      width: 340px;
+      height: 340px;
+      pointer-events: none;
+      z-index: 0;
+      color: var(--ornament);
+      opacity: var(--ornament-opacity);
+    }
+    .mandala-tl { top: -110px; left: -110px; }
+    .mandala-tr { top: -110px; right: -110px; transform: scaleX(-1); }
+    .mandala-bl { bottom: -115px; left: -115px; transform: scaleY(-1); }
+    .mandala-br { bottom: -115px; right: -115px; transform: scale(-1); }
+
+    /* Subtle lotus vine borders on far left & right edges */
+    .edge-vine {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 68px;
+      height: 460px;
+      pointer-events: none;
+      z-index: 0;
+      color: var(--ornament);
+      opacity: calc(var(--ornament-opacity) * 0.85);
+    }
+    .edge-vine.left { left: 4px; }
+    .edge-vine.right { right: 4px; transform: translateY(-50%) scaleX(-1); }
 
     .wrap {
-      max-width: 1120px;
+      position: relative;
+      z-index: 1;
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 24px 24px 40px;
+      padding: 24px 36px 40px;
     }
 
     /* Header */
@@ -127,52 +151,45 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      padding-bottom: 18px;
+      padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 40px;
-      height: 40px;
-      border-radius: 11px;
-      background: var(--surface-2);
-      border: 1.5px solid var(--border-strong);
-      color: var(--text);
+    .lotus-emblem {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #f3d591, #c68b2c);
+      color: #2c1b05;
       display: grid;
       place-items: center;
-      font-weight: 900;
-      font-size: 14px;
-      letter-spacing: -0.02em;
+      box-shadow: 0 3px 12px rgba(198, 139, 44, 0.25);
+      flex-shrink: 0;
     }
-    .brand h1 { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: -0.025em; }
+    .brand h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
     .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
-
     .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
     .btn {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
       gap: 6px;
-      padding: 8px 13px;
+      padding: 7px 12px;
       border-radius: 9px;
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--text);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
-      transition: all 0.14s ease;
     }
-    .btn:hover:not(:disabled) { background: var(--surface-2); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-go {
-      background: var(--go);
-      border-color: var(--go);
-      color: #ffffff;
-    }
-    .btn-go:hover:not(:disabled) { filter: brightness(1.07); background: var(--go); }
-    .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+    .btn:hover { background: var(--surface-2); }
 
     .pill {
       display: inline-flex;
@@ -182,111 +199,170 @@
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.02em;
       white-space: nowrap;
     }
-    .pill-go { background: var(--go-surface); color: var(--go-text); border: 1px solid var(--go-border); }
-    .pill-active { background: var(--active-surface); color: var(--active-text); border: 1px solid var(--active-border); }
-    .pill-warn { background: var(--warn-surface); color: var(--warn-text); border: 1px solid rgba(217, 119, 6, 0.35); }
-    .pill-danger { background: var(--danger-surface); color: var(--danger-text); border: 1px solid rgba(220, 38, 38, 0.35); }
-    .pill-neutral { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .pill-ok { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-border); }
+    .pill-cur { background: var(--cur-bg); color: var(--cur-text); border: 1px solid var(--cur-border); }
+    .pill-gold { background: var(--gold-soft); color: var(--saffron); border: 1px solid var(--gold-border); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+    .pill-danger { background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border); }
+    .pill-muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 
-    /* Banners */
     .banner {
       border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 16px;
+      padding: 11px 16px;
+      margin-bottom: 14px;
       font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-text);
+    }
+    .hidden { display: none !important; }
+
+    /* Unified Pool Verdict + Optimal Switching Path */
+    .verdict-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 22px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .verdict-card.is-safe { border-color: var(--ok-border); background: linear-gradient(135deg, var(--ok-bg), var(--surface) 58%); }
+    .verdict-card.is-risk { border-color: var(--danger-border); background: linear-gradient(135deg, var(--danger-bg), var(--surface) 58%); }
+
+    .verdict-top {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-    }
-    .banner-warn { background: var(--warn-surface); border-color: rgba(217, 119, 6, 0.35); color: var(--warn-text); }
-    .banner-ok { background: var(--go-surface); border-color: var(--go-border); color: var(--go-text); }
-    .hidden { display: none !important; }
-
-    /* Top Decision Strip */
-    .decision-strip {
-      display: grid;
-      grid-template-columns: 1fr 1.35fr;
       gap: 14px;
-      margin-bottom: 18px;
     }
-    @media (max-width: 780px) {
-      .decision-strip { grid-template-columns: 1fr; }
+    .verdict-answer {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
     }
-    .d-card {
+    .verdict-card.is-safe .verdict-answer { color: var(--ok-text); }
+    .verdict-card.is-risk .verdict-answer { color: var(--danger-text); }
+    .verdict-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+    .verdict-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      align-items: center;
+    }
+    .vm { text-align: right; }
+    .vm-k { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+    .vm-v { font-size: 15px; font-weight: 800; margin-top: 2px; }
+
+    /* Optimal Switching Path Stepper */
+    .path-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+      font-size: 12px;
+    }
+    .path-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--saffron);
+      margin-right: 4px;
+    }
+    .step-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 18px 22px;
-      box-shadow: var(--shadow);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      font-size: 12px;
+      color: var(--text);
     }
-    .d-card.is-go {
-      border: 1.5px solid var(--go-border);
-      background: var(--go-surface);
-      box-shadow: var(--go-shadow);
+    .step-chip.is-next {
+      background: var(--gold-soft);
+      border-color: var(--gold-border);
+      font-weight: 700;
     }
-    .d-kicker { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
-    .d-card.is-go .d-kicker { color: var(--go-text); }
-    .d-email { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-top: 4px; word-break: break-all; }
-    .d-sub { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+    .step-chip.is-cur {
+      background: var(--cur-bg);
+      border-color: var(--cur-border);
+    }
+    .step-chip.is-dim { opacity: 0.65; }
+    .step-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      display: grid;
+      place-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .step-chip.is-next .step-num { background: var(--gold); color: #fff; }
+    .step-chip.is-cur .step-num { background: var(--bar-blue); color: #fff; }
+    .step-date { font-size: 10.5px; color: var(--muted); }
+    .path-arrow { color: var(--subtle); font-weight: 700; }
 
-    /* Legend */
+    /* Clean Visual Legend */
     .legend {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
       justify-content: space-between;
+      align-items: center;
       gap: 10px;
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--muted);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       padding: 0 4px;
     }
-    .legend-items { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .legend-items { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
     .lg { display: inline-flex; align-items: center; gap: 6px; }
-    .sw { width: 13px; height: 9px; border-radius: 3px; display: inline-block; }
-    .pin-ex { width: 2px; height: 13px; background: var(--pace-line); display: inline-block; }
+    .sw { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
 
-    /* Account Rows (One Massive Bar Each) */
-    .fleet { display: flex; flex-direction: column; gap: 12px; }
+    /* Account Rows */
+    .fleet { display: flex; flex-direction: column; gap: 11px; }
 
     .acct-row {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 15px;
-      padding: 16px 20px;
+      border-radius: 16px;
+      padding: 15px 20px;
       box-shadow: var(--shadow);
-      transition: border-color 0.16s ease;
     }
-    .acct-row.is-go {
-      border: 1.5px solid var(--go-border);
-      background: var(--go-surface);
-      box-shadow: var(--go-shadow);
+    .acct-row.is-next {
+      border: 1.5px solid var(--gold-border);
+      box-shadow: var(--focus-shadow);
     }
     .acct-row.is-current {
-      border-color: var(--active-border);
+      border-color: var(--cur-border);
     }
 
-    .row-head {
+    .row-top {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
       justify-content: space-between;
+      align-items: center;
       gap: 10px;
       margin-bottom: 10px;
     }
-    .row-id { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-    .email { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+    .row-left { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .email { font-size: 15px; font-weight: 700; }
     .tier-select {
       background: var(--surface-2);
       color: var(--muted);
@@ -297,65 +373,60 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .tier-select:hover { border-color: var(--border-strong); color: var(--text); }
-
-    .row-nums { text-align: right; }
-    .big-pct {
-      font-size: 19px;
+    .row-right {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .exp-date { font-size: 12.5px; color: var(--muted); }
+    .exp-date strong { color: var(--text); font-weight: 700; }
+    .main-pct {
+      font-size: 18px;
       font-weight: 800;
       font-family: "JetBrains Mono", ui-monospace, monospace;
-      line-height: 1.05;
+      min-width: 58px;
+      text-align: right;
     }
-    .big-pct small { font-size: 11px; font-weight: 500; color: var(--muted); font-family: inherit; }
-    .sub-pct { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .main-pct small { font-size: 11px; font-weight: 500; color: var(--muted); font-family: inherit; }
 
-    /* THE ONE MASSIVE COMBINED BAR */
-    .bar-line {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-    .tank-wrap { flex: 1; min-width: 0; }
+    /* Combined Bar: Blue (5h) + Green (Weekly Reserve) + 6 Mild Daily Split Marks */
     .tank-shell {
       position: relative;
       height: 24px;
-      background: var(--tank-bg);
-      border: 1px solid var(--tank-border);
+      background: var(--bar-empty);
+      border: 1px solid var(--bar-border);
       border-radius: 8px;
       display: flex;
       overflow: hidden;
       min-width: 58px;
     }
-    .seg-now { height: 100%; transition: width 0.25s ease; }
-    .seg-saved {
+    .seg-blue {
       height: 100%;
+      background: var(--bar-blue);
       transition: width 0.25s ease;
-      border-left: 1px solid var(--surface);
     }
-    .pace-pin {
+    .seg-green {
+      height: 100%;
+      background: var(--bar-green);
+      transition: width 0.25s ease;
+    }
+    .day-splits {
       position: absolute;
-      top: -1px;
-      bottom: -1px;
-      width: 2.5px;
-      background: var(--pace-line);
-      box-shadow: 0 0 0 1px var(--pace-glow);
+      inset: 0;
       pointer-events: none;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
     }
-
-    .row-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
+    .day-splits span {
+      border-right: 1px solid var(--day-tick);
     }
+    .day-splits span:last-child { border-right: none; }
 
     .row-foot {
       display: flex;
-      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      margin-top: 8px;
+      margin-top: 7px;
       font-size: 11.5px;
       color: var(--muted);
     }
@@ -367,88 +438,197 @@
       color: var(--subtle);
     }
     .bk-track {
-      width: 30px;
+      width: 28px;
       height: 5px;
-      background: var(--tank-bg);
+      background: var(--bar-empty);
       border-radius: 99px;
       overflow: hidden;
       display: inline-block;
     }
-    .bk-fill { display: block; height: 100%; background: var(--subtle); border-radius: 99px; }
+    .bk-fill { display: block; height: 100%; background: var(--subtle); }
 
     footer {
-      margin-top: 26px;
+      margin-top: 24px;
       padding-top: 14px;
       border-top: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 8px;
       font-size: 11.5px;
       color: var(--muted);
     }
   </style>
 </head>
 <body>
+  <!-- Sacred Gurukulam Mandala & Lotus Corner Ornaments -->
+  <svg class="mandala-corner mandala-tl" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-width="1.2">
+    <circle cx="120" cy="120" r="108" stroke-dasharray="3 4"/>
+    <circle cx="120" cy="120" r="92"/>
+    <circle cx="120" cy="120" r="68" stroke-dasharray="2 3"/>
+    <circle cx="120" cy="120" r="42"/>
+    <circle cx="120" cy="120" r="16"/>
+    <g transform="translate(120,120)">
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(30)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(60)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(90)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(120)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(150)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(180)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(210)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(240)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(270)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(300)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(330)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(15)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(45)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(75)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(105)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(135)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(165)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(195)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(225)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(255)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(285)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(315)"/>
+      <path d="M0,-108 C12,-96 12,-86 0,-76 C-12,-86 -12,-96 0,-108Z" transform="rotate(345)"/>
+    </g>
+  </svg>
+  <svg class="mandala-corner mandala-tr" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-width="1.2">
+    <use href=".mandala-tl"/>
+    <circle cx="120" cy="120" r="108" stroke-dasharray="3 4"/>
+    <circle cx="120" cy="120" r="92"/>
+    <circle cx="120" cy="120" r="68" stroke-dasharray="2 3"/>
+    <circle cx="120" cy="120" r="42"/>
+    <g transform="translate(120,120)">
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(45)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(90)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(135)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(180)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(225)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(270)"/>
+      <path d="M0,-92 C16,-66 16,-42 0,-20 C-16,-42 -16,-66 0,-92Z" transform="rotate(315)"/>
+    </g>
+  </svg>
+  <svg class="mandala-corner mandala-bl" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-width="1.2">
+    <circle cx="120" cy="120" r="104" stroke-dasharray="3 4"/>
+    <circle cx="120" cy="120" r="84"/>
+    <circle cx="120" cy="120" r="52"/>
+    <g transform="translate(120,120)">
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(45)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(90)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(135)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(180)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(225)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(270)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(315)"/>
+    </g>
+  </svg>
+  <svg class="mandala-corner mandala-br" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-width="1.2">
+    <circle cx="120" cy="120" r="104" stroke-dasharray="3 4"/>
+    <circle cx="120" cy="120" r="84"/>
+    <circle cx="120" cy="120" r="52"/>
+    <g transform="translate(120,120)">
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(45)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(90)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(135)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(180)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(225)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(270)"/>
+      <path d="M0,-84 C18,-60 18,-36 0,-16 C-18,-36 -18,-60 0,-84Z" transform="rotate(315)"/>
+    </g>
+  </svg>
+  <!-- Edge lotus vines -->
+  <svg class="edge-vine left" viewBox="0 0 68 460" fill="none" stroke="currentColor" stroke-width="1.2">
+    <path d="M18,10 Q38,115 18,230 Q38,345 18,450"/>
+    <path d="M18,115 C42,98 48,120 22,126 C44,132 42,150 18,136"/>
+    <path d="M18,230 C46,210 52,232 24,238 C48,244 44,264 18,248"/>
+    <path d="M18,345 C42,328 48,350 22,356 C44,362 42,380 18,366"/>
+    <circle cx="24" cy="70" r="3"/><circle cx="24" cy="180" r="3"/><circle cx="24" cy="295" r="3"/><circle cx="24" cy="405" r="3"/>
+  </svg>
+  <svg class="edge-vine right" viewBox="0 0 68 460" fill="none" stroke="currentColor" stroke-width="1.2">
+    <path d="M18,10 Q38,115 18,230 Q38,345 18,450"/>
+    <path d="M18,115 C42,98 48,120 22,126 C44,132 42,150 18,136"/>
+    <path d="M18,230 C46,210 52,232 24,238 C48,244 44,264 18,248"/>
+    <path d="M18,345 C42,328 48,350 22,356 C44,362 42,380 18,366"/>
+    <circle cx="24" cy="70" r="3"/><circle cx="24" cy="180" r="3"/><circle cx="24" cy="295" r="3"/><circle cx="24" cy="405" r="3"/>
+  </svg>
+
   <div class="wrap">
     <header>
       <div class="brand">
-        <div class="logo">GKD</div>
+        <div class="lotus-emblem" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 4C14.5 7.5 14.5 11.5 12 15C9.5 11.5 9.5 7.5 12 4Z"/>
+            <path d="M12 15C15.5 12.5 18.5 10.5 20 7C20 12 17.5 16 12 18C6.5 16 4 12 4 7C5.5 10.5 8.5 12.5 12 15Z"/>
+            <path d="M7 19.5H17"/>
+          </svg>
+        </div>
         <div>
           <h1>GuruKulaDesam Quota Monitor</h1>
-          <p>Weekly-First Gemini Tank · Ready-Now 5h Tap · 7-Day Pace Line</p>
+          <p>Unified Gemini Pool · 7-Day Hold Forecast · Optimal Switching Path</p>
         </div>
       </div>
       <div class="header-actions">
-        <span id="statusPill" class="pill pill-neutral">Connecting...</span>
-        <span id="refreshCountdownPill" class="pill pill-neutral">Auto: 30m</span>
-        <button id="themeBtn" class="btn" title="Switch Light / Dark mode">☾ Dark</button>
+        <span id="statusPill" class="pill pill-muted">Syncing...</span>
+        <span id="refreshCountdownPill" class="pill pill-muted">Auto: 30m</span>
+        <button id="themeBtn" class="btn">☾ Dark</button>
         <button id="refreshBtn" class="btn">↻ Refresh</button>
         <button id="addBtn" class="btn">+ Add Account</button>
       </div>
     </header>
 
-    <div id="offlineBanner" class="banner banner-warn hidden">
-      <div><strong>Local service offline:</strong> Run <code>systemctl --user start gkd-manager</code> or <code>gkd-manager</code>.</div>
-      <button id="retryBtn" class="btn btn-sm">Retry</button>
+    <div id="offlineBanner" class="banner hidden">
+      <div><strong>Local service offline:</strong> Run <code>systemctl --user start gkd-manager</code>.</div>
+      <button id="retryBtn" class="btn">Retry</button>
     </div>
 
-    <div id="toastBanner" class="banner banner-ok hidden">
+    <div id="toastBanner" class="banner hidden" style="background:var(--ok-bg);border-color:var(--ok-border);color:var(--ok-text);">
       <div id="toastText"></div>
-      <a id="oauthOpenBtn" class="btn btn-go btn-sm hidden" href="#" target="_blank" rel="noreferrer">Open Google Sign-In ↗</a>
+      <a id="oauthOpenBtn" class="btn hidden" href="#" target="_blank" rel="noreferrer">Open Google Sign-In ↗</a>
     </div>
 
-    <section class="decision-strip">
-      <div class="d-card">
-        <div style="min-width:0;">
-          <div class="d-kicker" style="color:var(--active-text);">● Currently In Use</div>
-          <div class="d-email" id="sumCurrent">—</div>
-          <div class="d-sub" id="sumCurrentSub">Checking active account...</div>
+    <!-- UNIFIED POOL VERDICT + OPTIMAL PATH -->
+    <section id="verdictCard" class="verdict-card is-safe">
+      <div class="verdict-top">
+        <div>
+          <div class="verdict-answer" id="verdictTitle">Calculating 7-day unified pool coverage...</div>
+          <div class="verdict-sub" id="verdictSub">Checking 24h consumption rate (+10% safety buffer) against all scheduled resets.</div>
+        </div>
+        <div class="verdict-metrics">
+          <div class="vm">
+            <div class="vm-k">Unified Pool Left</div>
+            <div class="vm-v" id="vmPool">—</div>
+          </div>
+          <div class="vm">
+            <div class="vm-k">Burn Rate (+10%)</div>
+            <div class="vm-v" id="vmBurn">—</div>
+          </div>
+          <div class="vm">
+            <div class="vm-k">Current Tank Runs Out</div>
+            <div class="vm-v" id="vmDry">—</div>
+          </div>
         </div>
       </div>
-      <div class="d-card is-go">
-        <div style="min-width:0;">
-          <div class="d-kicker">★ Next Preferred Account (Weekly-First · Ultra → Pro)</div>
-          <div class="d-email" id="sumNext">—</div>
-          <div class="d-sub" id="sumNextSub">Calculating best Ultra reserve...</div>
-        </div>
-        <button id="heroCopyBtn" class="btn btn-go" style="flex-shrink:0;">Copy Email</button>
-      </div>
+      <div class="path-strip" id="optimalPathStrip"></div>
     </section>
 
     <div class="legend">
       <div class="legend-items">
-        <span class="lg"><span class="sw" style="background:var(--go-bright)"></span>GO · Ready Now (5h tap = max 20% of week)</span>
-        <span class="lg"><span class="sw" style="background:var(--neutral-saved)"></span>Saved for Later This Week</span>
-        <span class="lg"><span class="pin-ex"></span>7-Day Pace Line (fuel past tick = use before reset!)</span>
+        <span class="lg"><span class="sw" style="background:var(--bar-blue)"></span>5-Hour Ready Now</span>
+        <span class="lg"><span class="sw" style="background:var(--bar-green)"></span>Weekly Reserve (after 5h)</span>
+        <span class="lg"><span class="sw" style="background:var(--bar-empty);border:1px solid var(--bar-border)"></span>Used · Mild vertical lines = 7 daily splits</span>
       </div>
-      <div id="scaleLegend">Bar width = real capacity · Ultra 100% · Pro 20%</div>
+      <div>Bar width = true capacity (Ultra 1× · Pro 1/5×)</div>
     </div>
 
     <section id="fleetList" class="fleet"></section>
 
     <footer>
-      <div>GuruKulaDesam Quota Monitor · Manual switching only · Auto-refreshes every 30 min</div>
+      <div>GuruKulaDesam Quota Monitor · Read-only monitor (never closes your apps) · Auto-refreshes every 30 min</div>
       <div id="lastCheckedFoot">—</div>
     </footer>
   </div>
@@ -462,7 +642,6 @@
         ? location.origin
         : (localStorage.getItem('gkd_manager_url') || 'http://127.0.0.1:47890');
 
-    // Theme handling (Light & Dark, persisted)
     function applyTheme(theme) {
       document.documentElement.setAttribute('data-theme', theme);
       localStorage.setItem('gkd_theme', theme);
@@ -471,127 +650,134 @@
     const urlTheme = new URLSearchParams(location.search).get('theme');
     const savedTheme = (urlTheme === 'light' || urlTheme === 'dark')
       ? urlTheme
-      : (localStorage.getItem('gkd_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+      : (localStorage.getItem('gkd_theme') || 'light'); // Light mode default
     applyTheme(savedTheme);
     document.getElementById('themeBtn').addEventListener('click', () => {
-      const cur = document.documentElement.getAttribute('data-theme');
-      applyTheme(cur === 'dark' ? 'light' : 'dark');
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     });
 
-    let nextRefreshTs = Date.now() + REFRESH_MS;
-    let currentNextPreferred = null;
-
-    function formatDuration(iso) {
-      if (!iso) return 'Full';
-      const diffMs = new Date(iso).getTime() - Date.now();
-      if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Soon';
-      const mins = Math.round(diffMs / 60000);
-      const d = Math.floor(mins / 1440);
-      const h = Math.floor((mins % 1440) / 60);
-      const m = mins % 60;
-      if (d > 0) return `${d}d ${h}h`;
-      if (h > 0) return `${h}h ${m}m`;
-      return `${m}m`;
+    function fmtCalendarDate(iso) {
+      if (!iso) return 'Full (no active cycle)';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     }
 
-    function renderFleet(payload) {
-      const list = payload?.accounts || [];
-      const curAcct = list.find((a) => a.isCurrent);
-      const nextAcct = list.find((a) => a.isNextPreferred);
-      currentNextPreferred = nextAcct || null;
+    function fmtShortDate(iso) {
+      if (!iso) return 'Full';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
 
-      // Top Summary #1: Currently In Use
-      if (curAcct) {
-        const c = curAcct.combined;
-        document.getElementById('sumCurrent').textContent = curAcct.email;
-        document.getElementById('sumCurrentSub').textContent =
-          `${curAcct.planTier.toUpperCase()} · ${c.weeklyEqPct.toFixed(1)}% Weekly left (${c.usableNowEqPct.toFixed(1)}% ready now · resets in ${formatDuration(curAcct.gemini?.weekly?.resetTime)})`;
-      } else {
-        document.getElementById('sumCurrent').textContent = payload?.currentEmail || 'Not detected';
-        document.getElementById('sumCurrentSub').textContent = 'Select any account below to switch';
+    function fmtClock(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    }
+
+    let nextRefreshTs = Date.now() + REFRESH_MS;
+
+    function renderAll(payload) {
+      const list = payload?.accounts || [];
+      const pool = payload?.unifiedPool;
+      const path = payload?.optimalPath || [];
+
+      // 1. Unified Pool Verdict
+      const vCard = document.getElementById('verdictCard');
+      if (pool) {
+        vCard.className = pool.coveredWithoutHold ? 'verdict-card is-safe' : 'verdict-card is-risk';
+        if (pool.coveredWithoutHold) {
+          document.getElementById('verdictTitle').textContent =
+            '✓ YES — Enough unified quota to cover the entire week with zero hold periods';
+          const nextRst = pool.upcomingResets?.[0];
+          const rstNote = nextRst
+            ? `First refill: ${nextRst.shortName} (+${nextRst.refillEq}% Ultra-eq) on ${fmtCalendarDate(nextRst.resetIso)}.`
+            : 'All tanks stay above zero across the next 7 days.';
+          document.getElementById('verdictSub').textContent =
+            `Includes +10% safety buffer on your daily burn rate. ${rstNote}`;
+        } else {
+          document.getElementById('verdictTitle').textContent =
+            `⚠ HOLD RISK — Unified pool could run dry around ${fmtCalendarDate(pool.firstHoldIso)}`;
+          document.getElementById('verdictSub').textContent =
+            `At your current rate (+10% buffer), you may hit ~${pool.holdHours}h of hold before the next weekly reset. Follow the optimal switch path below so zero expiring fuel is wasted.`;
+        }
+
+        const ultraTanks = (pool.currentPoolEq / 100).toFixed(2);
+        document.getElementById('vmPool').textContent = `${ultraTanks}× Ultra tanks`;
+        document.getElementById('vmBurn').textContent = `${Math.round(pool.bufferedDailyBurnEq)}% / day`;
+        document.getElementById('vmDry').textContent = fmtCalendarDate(pool.currentPoolExpiresIso);
       }
 
-      // Top Summary #2: Next Preferred (Green GO!)
-      const heroBtn = document.getElementById('heroCopyBtn');
-      if (nextAcct) {
-        const c = nextAcct.combined;
-        document.getElementById('sumNext').textContent = nextAcct.email;
-        const wkRst = formatDuration(nextAcct.gemini?.weekly?.resetTime);
-        const extra = c.alertState === 'use-soon' ? ` · Resets in ${wkRst} — use before reset!` : ` · Resets in ${wkRst}`;
-        document.getElementById('sumNextSub').textContent =
-          `${nextAcct.planTier.toUpperCase()} · ${c.weeklyEqPct.toFixed(1)}% Weekly (${c.usableNowEqPct.toFixed(1)}% ready now)${extra}`;
-        heroBtn.disabled = false;
-        heroBtn.textContent = 'Copy Email';
+      // 2. Optimal Switching Path
+      const pathStrip = document.getElementById('optimalPathStrip');
+      if (path.length > 0) {
+        const nextEmail = payload?.nextPreferredEmail;
+        const chips = path.map((s) => {
+          const isNext = s.email === nextEmail;
+          const cls = isNext ? 'step-chip is-next' : (s.isCurrent ? 'step-chip is-cur' : (s.planTier !== 'ultra' ? 'step-chip is-dim' : 'step-chip'));
+          const dateTxt = s.resetIso ? fmtShortDate(s.resetIso) : (s.planTier === 'pro' ? 'Pro' : 'Full');
+          return `<span class="${cls}" title="${esc(s.email)} — ${esc(s.reason)}">
+            <span class="step-num">${s.step}</span>
+            <span>${esc(s.shortName)}</span>
+            <span class="step-date">${esc(dateTxt)}</span>
+          </span>`;
+        });
+        pathStrip.innerHTML = `<span class="path-label">Optimal Switch Path</span>` + chips.join('<span class="path-arrow">→</span>');
       } else {
-        document.getElementById('sumNext').textContent = '—';
-        document.getElementById('sumNextSub').textContent = 'Add another account to enable recommendations';
-        heroBtn.disabled = true;
+        pathStrip.innerHTML = '';
       }
 
       document.getElementById('lastCheckedFoot').textContent =
-        `${list.length} accounts · Updated ${new Date(payload.checkedAt || Date.now()).toLocaleTimeString()}`;
+        `${list.length} accounts · Checked ${new Date(payload.checkedAt || Date.now()).toLocaleTimeString()}`;
 
+      // 3. Account Fleet Rows (Blue = 5h Ready, Green = Weekly Reserve, 7 mild daily splits)
       const fleet = document.getElementById('fleetList');
       if (list.length === 0) {
-        fleet.innerHTML = `<div class="acct-row"><strong>No accounts connected.</strong> Click <strong>+ Add Account</strong> above.</div>`;
+        fleet.innerHTML = `<div class="acct-row"><strong>No accounts connected yet.</strong> Click <strong>+ Add Account</strong> above.</div>`;
         return;
       }
 
       fleet.innerHTML = list.map((a) => {
-        const c = a.combined || { weeklyPct: 100, weeklyEqPct: 100, fiveHourPct: 100, usableNowPct: 20, usableNowEqPct: 20, savedWeeklyPct: 80, pacePct: 100, alertState: null };
+        const c = a.combined;
         const barWidth = a.tierScale?.barWidthPct || 100;
         const isUltra = a.planTier === 'ultra';
-        const wkReset = formatDuration(a.gemini?.weekly?.resetTime);
-        const h5Reset = formatDuration(a.gemini?.fiveHour?.resetTime);
-
-        // Intuitive semantic colors: ONLY Next Preferred gets Green!
-        let nowColor = 'var(--neutral-now)';
-        let savedColor = 'var(--neutral-saved)';
-        if (a.isNextPreferred) {
-          nowColor = 'var(--go-bright)';
-          savedColor = 'var(--go-saved)';
-        } else if (a.isCurrent) {
-          nowColor = 'var(--active)';
-          savedColor = 'var(--active-saved)';
-        } else if (c.alertState === 'tap-closed') {
-          nowColor = 'var(--danger)';
-          savedColor = 'var(--neutral-saved)';
-        } else if (c.alertState === 'weekly-low') {
-          nowColor = 'var(--warn)';
-          savedColor = 'var(--warn-saved)';
-        }
 
         const badges = [];
-        if (a.isCurrent) badges.push('<span class="pill pill-active">● IN USE</span>');
-        if (a.isNextPreferred) badges.push('<span class="pill pill-go">★ NEXT PREFERRED · GO</span>');
-        if (c.alertState === 'use-soon') badges.push(`<span class="pill pill-go">USE BEFORE RESET (${esc(wkReset)})</span>`);
-        if (c.alertState === 'tap-closed') badges.push(`<span class="pill pill-danger">🔒 TAP CLOSED · ${esc(h5Reset)}</span>`);
-        if (c.alertState === 'weekly-low') badges.push('<span class="pill pill-warn">⚠ WEEKLY LOW</span>');
-        if (a.isForbidden) badges.push('<span class="pill pill-danger">RESTRICTED</span>');
+        if (a.isCurrent) badges.push('<span class="pill pill-cur">● In Use</span>');
+        if (a.isNextPreferred) badges.push('<span class="pill pill-gold">★ Next Switch</span>');
+        if (c.alertState === 'tap-closed') {
+          const clk = fmtClock(c.h5ResetIso);
+          badges.push(`<span class="pill pill-danger">Tap opens ${esc(clk || 'soon')}</span>`);
+        } else if (c.alertState === 'use-soon') {
+          badges.push(`<span class="pill pill-ok">Use before ${esc(fmtShortDate(c.wkResetIso))}</span>`);
+        } else if (c.alertState === 'weekly-low') {
+          badges.push('<span class="pill pill-warn">Low weekly</span>');
+        }
 
-        const bigPct = isUltra
-          ? `${c.weeklyPct.toFixed(1)}% <small>Weekly</small>`
-          : `${c.weeklyEqPct.toFixed(0)}% <small>Ultra-eq (${c.weeklyPct.toFixed(0)}% ${esc(a.planTier === 'pro' ? 'Pro' : 'Free')})</small>`;
+        const primaryNum = isUltra
+          ? `${Math.round(c.weeklyPct)}%`
+          : `${Math.round(c.weeklyEqPct)}% <small>eq</small>`;
 
-        const subPct = isUltra
-          ? `${c.usableNowPct.toFixed(1)}% ready now · ${c.savedWeeklyPct.toFixed(1)}% saved for week`
-          : `${c.usableNowEqPct.toFixed(1)}% ready now · 1/${Math.round(100 / barWidth)}× Ultra scale`;
-
-        const pacePos = Math.min(99, Math.max(1, c.pacePct));
-        const showPace = Boolean(a.gemini?.weekly?.resetTime);
+        const expText = c.wkResetIso
+          ? `Expires <strong>${esc(fmtCalendarDate(c.wkResetIso))}</strong>`
+          : `<strong>Unused · Full</strong>`;
 
         const bkWk = a.backup?.weekly?.pct;
         const bkHtml = bkWk != null
-          ? `<span class="bk-mini" title="Backup tier (1/10th scale)">Backup (1/10×) <span class="bk-track"><span class="bk-fill" style="width:${Math.max(0, Math.min(100, bkWk))}%"></span></span> ${bkWk.toFixed(0)}%</span>`
+          ? `<span class="bk-mini" title="Backup tier (1/10th scale)">Backup <span class="bk-track"><span class="bk-fill" style="width:${Math.max(0, Math.min(100, bkWk))}%"></span></span></span>`
           : '';
 
-        const rowCls = a.isNextPreferred ? 'acct-row is-go' : (a.isCurrent ? 'acct-row is-current' : 'acct-row');
-        const swBtnCls = a.isNextPreferred ? 'btn btn-go btn-sm' : 'btn btn-sm';
+        const rowCls = a.isNextPreferred ? 'acct-row is-next' : (a.isCurrent ? 'acct-row is-current' : 'acct-row');
+        const h5Note = c.alertState === 'tap-closed'
+          ? `5h tap locked until ${fmtCalendarDate(c.h5ResetIso)}`
+          : (c.h5ResetIso ? `5h resets ${fmtCalendarDate(c.h5ResetIso)}` : '5h tap full & ready');
 
         return `
           <article class="${rowCls}">
-            <div class="row-head">
-              <div class="row-id">
+            <div class="row-top">
+              <div class="row-left">
                 <span class="email">${esc(a.email)}</span>
                 <select class="tier-select" title="Auto-detected plan tier" onchange="setTier('${esc(a.email)}', this.value)">
                   <option value="auto" ${!a.tierOverridden ? 'selected' : ''}>${esc(a.tierScale?.label || a.planTier)}</option>
@@ -601,32 +787,20 @@
                 </select>
                 ${badges.join('')}
               </div>
-              <div class="row-nums">
-                <div class="big-pct">${bigPct}</div>
-                <div class="sub-pct">${subPct}</div>
+              <div class="row-right">
+                <span class="exp-date">${expText}</span>
+                <span class="main-pct">${primaryNum}</span>
               </div>
             </div>
 
-            <div class="bar-line">
-              <div class="tank-wrap">
-                <div class="tank-shell" style="width:${barWidth}%" title="Whole bar = Weekly Tank · Front = Ready Now (5h tap) · Middle = Saved Reserve · Vertical line = 7-Day Pace">
-                  <div class="seg-now" style="width:${c.usableNowPct}%;background:${nowColor}"></div>
-                  <div class="seg-saved" style="width:${c.savedWeeklyPct}%;background:${savedColor}"></div>
-                  ${showPace ? `<div class="pace-pin" style="left:${pacePos}%"></div>` : ''}
-                </div>
-              </div>
-              <div class="row-actions">
-                ${a.isCurrent
-                  ? '<span class="pill pill-active">Active Now</span>'
-                  : `<button class="${swBtnCls}" onclick="copyEmail(this, '${esc(a.email)}')">Copy Email</button>`}
-              </div>
+            <div class="tank-shell" style="width:${barWidth}%" title="Blue = 5h ready now · Green = Weekly reserve · 7 equal daily segments">
+              <div class="seg-blue" style="width:${c.blueNowPct}%"></div>
+              <div class="seg-green" style="width:${c.greenReservePct}%"></div>
+              <div class="day-splits"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
             </div>
 
             <div class="row-foot">
-              <span>
-                Weekly resets in <strong>${esc(wkReset)}</strong>${showPace ? ` · Pace line at ${c.pacePct.toFixed(0)}% of week left` : ''}
-                · 5h tap: <strong>${c.alertState === 'tap-closed' ? 'reopens in ' + esc(h5Reset) : c.fiveHourPct.toFixed(0) + '%'}</strong>
-              </span>
+              <span>${esc(h5Note)}</span>
               ${bkHtml}
             </div>
           </article>
@@ -640,12 +814,8 @@
       const a = document.getElementById('oauthOpenBtn');
       b.classList.remove('hidden');
       t.innerHTML = html;
-      if (authUrl) {
-        a.href = authUrl;
-        a.classList.remove('hidden');
-      } else {
-        a.classList.add('hidden');
-      }
+      if (authUrl) { a.href = authUrl; a.classList.remove('hidden'); }
+      else { a.classList.add('hidden'); }
     }
 
     async function setTier(email, tier) {
@@ -662,24 +832,6 @@
     }
     window.setTier = setTier;
 
-    async function copyEmail(btn, email) {
-      const orig = btn.textContent;
-      try {
-        await navigator.clipboard.writeText(email);
-        btn.textContent = '✓ Copied';
-        showToast(`<strong>Copied ${esc(email)}</strong> — switch safely via Antigravity's profile menu (no app restart/data loss).`);
-        setTimeout(() => { btn.textContent = orig; }, 1800);
-      } catch {
-        showToast(`<strong>Account:</strong> ${esc(email)}`);
-      }
-    }
-    window.copyEmail = copyEmail;
-
-    document.getElementById('heroCopyBtn').addEventListener('click', (e) => {
-      if (!currentNextPreferred) return;
-      copyEmail(e.currentTarget, currentNextPreferred.email);
-    });
-
     let pollTimer = null;
     async function addAccount() {
       showToast('Starting Google OAuth sign-in...');
@@ -690,21 +842,18 @@
           showToast(`<strong>Could not start sign-in:</strong> ${esc(data.error || 'Check local service.')}`);
           return;
         }
-        showToast('<strong>Google Sign-In Ready:</strong> Complete login in the opened tab — quotas will refresh automatically.', data.authUrl);
+        showToast('<strong>Google Sign-In Ready:</strong> Complete login in the opened tab.', data.authUrl);
         window.open(data.authUrl, '_blank', 'noopener,noreferrer');
-
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = setInterval(async () => {
           try {
             const st = await fetch(`${serverUrl}/api/accounts/login/status`).then((r) => r.json());
             if (st.state === 'succeeded') {
-              clearInterval(pollTimer);
-              pollTimer = null;
+              clearInterval(pollTimer); pollTimer = null;
               showToast(`<strong>Account added:</strong> ${esc(st.email || 'Google account')}`);
               await loadData();
             } else if (st.state === 'failed') {
-              clearInterval(pollTimer);
-              pollTimer = null;
+              clearInterval(pollTimer); pollTimer = null;
               showToast(`<strong>Sign-in did not complete:</strong> ${esc(st.error || 'Cancelled')}`);
             }
           } catch {}
@@ -715,25 +864,24 @@
     }
 
     function updateCountdown() {
-      const remMs = Math.max(0, nextRefreshTs - Date.now());
-      const mins = Math.ceil(remMs / 60000);
+      const mins = Math.ceil(Math.max(0, nextRefreshTs - Date.now()) / 60000);
       document.getElementById('refreshCountdownPill').textContent = `Auto: ${mins}m`;
     }
 
     async function loadData() {
       const pill = document.getElementById('statusPill');
-      pill.className = 'pill pill-neutral';
+      pill.className = 'pill pill-muted';
       pill.textContent = 'Syncing...';
       try {
         const h = await fetch(`${serverUrl}/api/health`, { signal: AbortSignal.timeout(4000) });
         if (!h.ok) throw new Error('HTTP ' + h.status);
         const data = await fetch(`${serverUrl}/api/accounts`).then((r) => r.json());
-        pill.className = 'pill pill-go';
+        pill.className = 'pill pill-ok';
         pill.textContent = 'Live';
         document.getElementById('offlineBanner').classList.add('hidden');
         nextRefreshTs = Date.now() + REFRESH_MS;
         updateCountdown();
-        renderFleet(data);
+        renderAll(data);
       } catch {
         pill.className = 'pill pill-warn';
         pill.textContent = 'Offline';

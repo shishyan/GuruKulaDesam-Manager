@@ -1,16 +1,15 @@
 #!/usr/lib/antigravity-manager/resources/standalone/node/node
 /**
- * GuruKulaDesam Quota Monitor — Local Account & Gemini Quota Server
- * -----------------------------------------------------------
- * Permanent localhost server on 127.0.0.1:47890 for tracking your
- * currently active account, live Gemini 5-Hour & Weekly quotas
- * (auto-refreshed every 30 minutes), next preferred account
- * recommendation, and 1-click manual switching.
- *
- * Security:
- * - Binds strictly to 127.0.0.1 (never 0.0.0.0).
- * - Never exposes raw OAuth tokens to the UI.
- * - API Proxy / reverse-proxy gateway is intentionally omitted.
+ * GuruKulaDesam Quota Monitor — Unified Pool & Forecast Server
+ * ------------------------------------------------------------
+ * - Treats all connected Ultra / Pro / Free accounts as one unified
+ *   Ultra-equivalent quota pool.
+ * - Tracks 30-minute snapshots in ~/.config/GuruKulaDesam-Manager/quota-history.json
+ *   to compute the real 24-hour consumption rate (+10% safety buffer).
+ * - Runs a 7-day hour-by-hour simulation (including exact weekly reset dates)
+ *   to answer simply: "At this rate, will I cover this week with zero hold?"
+ * - Computes the optimal switching path (use expiring Ultra fuel first -> Ultra -> Pro).
+ * - Read-only against Antigravity clients (never kills or relaunches running apps).
  */
 
 import http from 'node:http';
@@ -27,59 +26,22 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.GKD_MANAGER_PORT || 47890);
 const HOST = '127.0.0.1';
 const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
+const BURST_SHARE_OF_WEEKLY = 20.0; // 1 full 5h burst = 1/5th (20%) of weekly tank
+const BUFFER_MULTIPLIER = 1.10; // +10% safety margin on consumption rate
 
 const RUNTIME_NODE = '/usr/lib/antigravity-manager/resources/standalone/node/node';
 const RUNTIME_CLI = '/usr/lib/antigravity-manager/resources/standalone/cli/main.cjs';
 const CLASSIC_STORAGE_PATH = path.join(os.homedir(), '.config', 'Antigravity', 'app_storage.json');
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'GuruKulaDesam-Manager');
 const TIERS_FILE = path.join(CONFIG_DIR, 'account-tiers.json');
+const HISTORY_FILE = path.join(CONFIG_DIR, 'quota-history.json');
 
 const TIER_SCALE = {
   ultra: { label: 'Ultra', factor: 1.0, barWidthPct: 100 },
   pro: { label: 'Pro (1/5×)', factor: 0.2, barWidthPct: 20 },
   free: { label: 'Free (1/10×)', factor: 0.1, barWidthPct: 10 },
 };
-
-/**
- * Automatically detect Ultra vs Pro vs Free from live Google subscription metadata:
- * - Known 'ultra' -> ultra
- * - Known 'pro'   -> pro
- * - Paid tier ID unrecognized by legacy parser (Google AI Ultra tier ID) -> ultra
- * - Otherwise -> free
- */
-function detectPlanTier(quota) {
-  const rawTier = String(quota?.subscription_tier || '').toLowerCase();
-  const status = quota?.subscription_status || {};
-  if (rawTier === 'ultra') return 'ultra';
-  if (rawTier === 'pro') return 'pro';
-  if (status.source === 'paid-tier-id' && status.observation_status === 'unrecognized') {
-    return 'ultra';
-  }
-  return 'free';
-}
-
-function loadManualTierOverrides() {
-  try {
-    if (fs.existsSync(TIERS_FILE)) {
-      return JSON.parse(fs.readFileSync(TIERS_FILE, 'utf-8')) || {};
-    }
-  } catch {
-    // ignore
-  }
-  return {};
-}
-
-function saveAccountTier(email, tier) {
-  const tiers = loadManualTierOverrides();
-  if (tier === 'auto') {
-    delete tiers[email.toLowerCase()];
-  } else {
-    tiers[email.toLowerCase()] = tier;
-  }
-  fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  fs.writeFileSync(TIERS_FILE, JSON.stringify(tiers, null, 2));
-  return tiers;
-}
+const TIER_PRIORITY = { ultra: 0, pro: 1, free: 2 };
 
 const ALLOWED_ORIGINS = new Set([
   'https://shishyan.github.io',
@@ -87,14 +49,7 @@ const ALLOWED_ORIGINS = new Set([
   `http://localhost:${PORT}`,
 ]);
 
-let activeLogin = {
-  state: 'idle',
-  authUrl: null,
-  email: null,
-  error: null,
-  child: null,
-};
-
+let activeLogin = { state: 'idle', authUrl: null, email: null, error: null, child: null };
 let lastPollAt = Date.now();
 
 function setCors(req, res) {
@@ -131,9 +86,7 @@ async function runCli(args, timeout = 20_000) {
     return { ok: false, stdout: '', stderr: 'Local account runtime is not installed.' };
   }
   try {
-    const { stdout, stderr } = await execFileAsync(RUNTIME_NODE, [RUNTIME_CLI, ...args], {
-      timeout,
-    });
+    const { stdout, stderr } = await execFileAsync(RUNTIME_NODE, [RUNTIME_CLI, ...args], { timeout });
     return { ok: true, stdout: stdout.trim(), stderr: stderr.trim() };
   } catch (err) {
     return {
@@ -160,21 +113,39 @@ function safeJson(txt, fallback = null) {
   }
 }
 
-/**
- * Detect the currently active email in Antigravity Classic directly from
- * ~/.config/Antigravity/app_storage.json (agy.onboarding.lastLoginUsername).
- */
+function detectPlanTier(quota) {
+  const rawTier = String(quota?.subscription_tier || '').toLowerCase();
+  const status = quota?.subscription_status || {};
+  if (rawTier === 'ultra') return 'ultra';
+  if (rawTier === 'pro') return 'pro';
+  if (status.source === 'paid-tier-id' && status.observation_status === 'unrecognized') {
+    return 'ultra';
+  }
+  return 'free';
+}
+
+function loadManualTierOverrides() {
+  try {
+    if (fs.existsSync(TIERS_FILE)) return JSON.parse(fs.readFileSync(TIERS_FILE, 'utf-8')) || {};
+  } catch {}
+  return {};
+}
+
+function saveAccountTier(email, tier) {
+  const tiers = loadManualTierOverrides();
+  if (tier === 'auto') delete tiers[email.toLowerCase()];
+  else tiers[email.toLowerCase()] = tier;
+  fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  fs.writeFileSync(TIERS_FILE, JSON.stringify(tiers, null, 2));
+}
+
 function detectActiveClassicEmailFromDisk() {
   try {
     if (!fs.existsSync(CLASSIC_STORAGE_PATH)) return '';
     const parsed = JSON.parse(fs.readFileSync(CLASSIC_STORAGE_PATH, 'utf-8'));
     const email = parsed?.['agy.onboarding.lastLoginUsername'];
-    if (typeof email === 'string' && email.includes('@')) {
-      return email.trim().toLowerCase();
-    }
-  } catch {
-    // ignore unreadable storage
-  }
+    if (typeof email === 'string' && email.includes('@')) return email.trim().toLowerCase();
+  } catch {}
   return '';
 }
 
@@ -182,13 +153,11 @@ function extractBucket(buckets, win, factor = 1.0) {
   const b = (Array.isArray(buckets) ? buckets : []).find((x) => x.window === win);
   if (!b) return null;
   const rawPct = Math.round((Number(b.remaining_fraction) || 0) * 1000) / 10;
-  const ultraEqPct = Math.round(rawPct * factor * 10) / 10;
   return {
     pct: rawPct,
-    ultraEqPct,
+    ultraEqPct: Math.round(rawPct * factor * 10) / 10,
     resetTime: b.reset_time || '',
     note: b.description || '',
-    observedAt: b.observed_at || null,
   };
 }
 
@@ -196,47 +165,43 @@ function parseAccountQuotas(quota, factor = 1.0) {
   const groups = Array.isArray(quota?.quota_groups) ? quota.quota_groups : [];
   const geminiGroup = groups.find((g) => (g.display_name || '').toLowerCase().includes('gemini'));
   const backupGroup = groups.find((g) => g !== geminiGroup);
-
-  const gemini = {
-    fiveHour: geminiGroup ? extractBucket(geminiGroup.buckets, '5h', factor) : null,
-    weekly: geminiGroup ? extractBucket(geminiGroup.buckets, 'weekly', factor) : null,
+  return {
+    gemini: {
+      fiveHour: geminiGroup ? extractBucket(geminiGroup.buckets, '5h', factor) : null,
+      weekly: geminiGroup ? extractBucket(geminiGroup.buckets, 'weekly', factor) : null,
+    },
+    backup: backupGroup
+      ? {
+          fiveHour: extractBucket(backupGroup.buckets, '5h', factor * 0.1),
+          weekly: extractBucket(backupGroup.buckets, 'weekly', factor * 0.1),
+        }
+      : null,
   };
-
-  const backup = backupGroup
-    ? {
-        fiveHour: extractBucket(backupGroup.buckets, '5h', factor * 0.1),
-        weekly: extractBucket(backupGroup.buckets, 'weekly', factor * 0.1),
-      }
-    : null;
-
-  return { gemini, backup };
 }
-
-const TIER_PRIORITY = { ultra: 0, pro: 1, free: 2 };
-const BURST_SHARE_OF_WEEKLY = 20.0; // 1 full 5h burst ≈ 20% (1/5th) of Weekly tank
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function computeCombinedMetrics(account) {
   const wk = Math.max(0, Math.min(100, account.gemini?.weekly?.pct ?? 100));
   const h5 = Math.max(0, Math.min(100, account.gemini?.fiveHour?.pct ?? 100));
   const factor = account.tierScale?.factor ?? 1.0;
 
-  // Ready Right Now = capped by both weekly remaining and 5h tap (20% of weekly)
-  const usableNowPct = Math.round(Math.min(wk, (h5 / 100) * BURST_SHARE_OF_WEEKLY) * 10) / 10;
-  const savedWeeklyPct = Math.round(Math.max(0, wk - usableNowPct) * 10) / 10;
+  // Blue segment = 5-hour quota usable right now (max 20% of account's weekly tank)
+  const blueNowPct = Math.round(Math.min(wk, (h5 / 100) * BURST_SHARE_OF_WEEKLY) * 10) / 10;
+  // Green segment = Remaining weekly quota minus the 5-hour blue portion
+  const greenReservePct = Math.round(Math.max(0, wk - blueNowPct) * 10) / 10;
 
-  // 7-day pace line = % of week remaining until weekly reset
-  let weeklyHoursLeft = 168;
   const wkResetIso = account.gemini?.weekly?.resetTime || '';
+  const h5ResetIso = account.gemini?.fiveHour?.resetTime || '';
+  let weeklyHoursLeft = 168;
+  let resetTs = null;
   if (wkResetIso) {
-    const diffMs = new Date(wkResetIso).getTime() - Date.now();
-    if (Number.isFinite(diffMs) && diffMs > 0) {
-      weeklyHoursLeft = Math.min(168, diffMs / (60 * 60 * 1000));
+    const t = new Date(wkResetIso).getTime();
+    if (Number.isFinite(t)) {
+      resetTs = t;
+      const diffH = (t - Date.now()) / 3_600_000;
+      if (diffH > 0) weeklyHoursLeft = Math.min(168, diffH);
     }
   }
   const pacePct = Math.round((weeklyHoursLeft / 168) * 1000) / 10;
-
-  // Surplus fuel that will expire soon if unused (e.g. 74.9% left with only 17% of week left)
   const surplusPct = Math.round((wk - pacePct) * 10) / 10;
 
   let alertState = null;
@@ -248,66 +213,269 @@ function computeCombinedMetrics(account) {
     weeklyPct: wk,
     weeklyEqPct: Math.round(wk * factor * 10) / 10,
     fiveHourPct: h5,
-    usableNowPct,
-    usableNowEqPct: Math.round(usableNowPct * factor * 10) / 10,
-    savedWeeklyPct,
-    savedWeeklyEqPct: Math.round(savedWeeklyPct * factor * 10) / 10,
+    blueNowPct,
+    blueNowEqPct: Math.round(blueNowPct * factor * 10) / 10,
+    greenReservePct,
+    greenReserveEqPct: Math.round(greenReservePct * factor * 10) / 10,
     pacePct,
     weeklyHoursLeft: Math.round(weeklyHoursLeft * 10) / 10,
+    resetTs,
+    wkResetIso,
+    h5ResetIso,
     surplusPct,
     alertState,
   };
 }
 
-function hasUsableGeminiQuota(account) {
-  if (account.isForbidden) return false;
-  const h5 = account.gemini?.fiveHour?.pct ?? 100;
-  const wk = account.gemini?.weekly?.pct ?? 100;
-  return h5 >= 10 && wk >= 5;
+// ------------------------------------------------------------------
+// 24-Hour Consumption Ledger + Unified Pool 7-Day Forecast
+// ------------------------------------------------------------------
+function loadHistory() {
+  try {
+    if (fs.existsSync(HISTORY_FILE)) {
+      const data = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf-8'));
+      if (Array.isArray(data)) return data;
+    }
+  } catch {}
+  return [];
+}
+
+function recordHistorySnapshot(accounts) {
+  const now = Date.now();
+  const hist = loadHistory().filter((entry) => now - entry.ts <= 8 * 24 * 3_600_000);
+  const last = hist[hist.length - 1];
+  // Record at most once every 10 minutes unless quotas actually changed
+  const snap = {};
+  for (const a of accounts) {
+    snap[a.email.toLowerCase()] = {
+      wkEq: a.combined.weeklyEqPct,
+      h5Eq: a.combined.blueNowEqPct,
+    };
+  }
+  const changed = !last || JSON.stringify(last.accounts) !== JSON.stringify(snap);
+  if (changed || !last || now - last.ts >= 15 * 60_000) {
+    hist.push({ ts: now, accounts: snap });
+    try {
+      fs.mkdirSync(CONFIG_DIR, { recursive: true });
+      fs.writeFileSync(HISTORY_FILE, JSON.stringify(hist.slice(-500)));
+    } catch {}
+  }
+  return hist;
 }
 
 /**
- * Weekly-First score within a tier:
- * - Primary: Weekly remaining % (so we never drain an already low weekly tank)
- * - Smart surplus bonus: accounts with large unused weekly fuel resetting soon get priority so fuel isn't wasted!
- * - Secondary: Ready-now 5h tap %
+ * Compute last 24h consumption rate in Ultra-eq % per day:
+ * 1. Primary: real negative quota deltas observed in quota-history.json over the last 24h
+ *    (when at least 2 hours of history exist and non-zero burn was observed).
+ * 2. Fallback (first day): sum of each account's observed weekly burn rate
+ *    (used_ultra_eq / days_elapsed_in_cycle).
  */
-function weeklyFirstScore(account) {
-  if (account.isForbidden) return -1;
-  const m = account.combined;
-  const expiringBonus = m.surplusPct > 20 && m.weeklyHoursLeft <= 72 ? Math.min(25, m.surplusPct * 0.35) : 0;
-  return m.weeklyPct + expiringBonus + m.usableNowPct * 0.25;
-}
+function calculateDailyBurnRate(accounts, history) {
+  const now = Date.now();
+  const cutoff24h = now - 24 * 3_600_000;
+  const recent = history.filter((h) => h.ts >= cutoff24h);
 
-function compareWithinTier(a, b) {
-  const diff = weeklyFirstScore(b) - weeklyFirstScore(a);
-  if (Math.abs(diff) > 0.01) return diff;
-  return (b.combined?.weeklyPct ?? 0) - (a.combined?.weeklyPct ?? 0);
+  if (recent.length >= 2) {
+    const spanHours = (recent[recent.length - 1].ts - recent[0].ts) / 3_600_000;
+    if (spanHours >= 2.0) {
+      let totalBurnEq = 0;
+      for (let i = 1; i < recent.length; i++) {
+        const prev = recent[i - 1].accounts || {};
+        const curr = recent[i].accounts || {};
+        for (const [email, val] of Object.entries(curr)) {
+          if (prev[email] && typeof prev[email].wkEq === 'number' && typeof val.wkEq === 'number') {
+            const drop = prev[email].wkEq - val.wkEq;
+            // Only count downward consumption; ignore upward weekly resets
+            if (drop > 0 && drop < 80) totalBurnEq += drop;
+          }
+        }
+      }
+      if (totalBurnEq > 0.5) {
+        const perDay = (totalBurnEq / spanHours) * 24;
+        return {
+          rawDailyBurnEq: Math.round(perDay * 10) / 10,
+          source: '24h-live-tracking',
+          spanHours: Math.round(spanHours * 10) / 10,
+        };
+      }
+    }
+  }
+
+  // Fallback: compute observed daily burn across all accounts from their current weekly cycles
+  let inferredDaily = 0;
+  for (const a of accounts) {
+    const factor = a.tierScale?.factor ?? 1.0;
+    const usedEq = Math.max(0, (100 - a.combined.weeklyPct) * factor);
+    if (usedEq <= 0.1) continue;
+    const elapsedDays = Math.max(0.5, 7 - a.combined.weeklyHoursLeft / 24);
+    inferredDaily += usedEq / elapsedDays;
+  }
+  return {
+    rawDailyBurnEq: Math.round(Math.max(10, inferredDaily) * 10) / 10,
+    source: 'weekly-cycle-observed',
+    spanHours: null,
+  };
 }
 
 /**
- * Strict tier-first waterfall for Next Preferred switch (Weekly-First inside each tier):
- * 1. Check all non-current Ultra accounts with usable 5h tap & Weekly quota -> pick highest Weekly-first score.
- * 2. Only if all Ultra are used up, check Pro accounts -> pick highest.
- * 3. Only if all Ultra & Pro are used up, check Free accounts -> pick highest.
+ * Optimal switching order:
+ * 1. Ultra accounts with open 5h tap: prioritize accounts with expiring fuel soonest (<=72h & surplus)
+ *    and highest usable weekly fuel, so zero weekly quota expires unused!
+ * 2. Ultra accounts whose 5h tap is currently locked (will reopen soon) ordered by weekly fuel.
+ * 3. Pro accounts (only after Ultra pool is exhausted).
+ * 4. Free accounts last.
  */
-function pickNextPreferred(accounts) {
-  const pool = accounts.filter((a) => !a.isCurrent && !a.isForbidden);
-  for (const tier of ['ultra', 'pro', 'free']) {
-    const usable = pool.filter((a) => a.planTier === tier && hasUsableGeminiQuota(a));
-    if (usable.length > 0) {
-      usable.sort(compareWithinTier);
-      return usable[0];
+function buildOptimalPath(accounts) {
+  const activePool = accounts.filter((a) => !a.isForbidden);
+  const scored = [...activePool].sort((a, b) => {
+    const tDiff = (TIER_PRIORITY[a.planTier] ?? 9) - (TIER_PRIORITY[b.planTier] ?? 9);
+    if (tDiff !== 0) return tDiff;
+
+    const aOpen = a.combined.fiveHourPct >= 5 && a.combined.weeklyPct >= 5;
+    const bOpen = b.combined.fiveHourPct >= 5 && b.combined.weeklyPct >= 5;
+    if (aOpen !== bOpen) return aOpen ? -1 : 1;
+
+    // Within open accounts of the same tier: use expiring surplus first!
+    const aExpiring = a.combined.weeklyHoursLeft <= 72 && a.combined.weeklyPct >= 25;
+    const bExpiring = b.combined.weeklyHoursLeft <= 72 && b.combined.weeklyPct >= 25;
+    if (aExpiring !== bExpiring) return aExpiring ? -1 : 1;
+    if (aExpiring && bExpiring) return a.combined.weeklyHoursLeft - b.combined.weeklyHoursLeft;
+
+    // Otherwise highest weekly remaining first
+    return b.combined.weeklyPct - a.combined.weeklyPct;
+  });
+
+  return scored.map((a, idx) => {
+    let reason = '';
+    if (a.planTier !== 'ultra') reason = 'Pro reserve (use after Ultra)';
+    else if (a.combined.alertState === 'tap-closed') reason = '5h tap cooling down';
+    else if (a.combined.weeklyHoursLeft <= 72 && a.combined.weeklyPct >= 25) reason = 'Expires soonest — use first';
+    else if (a.combined.weeklyPct < 25) reason = 'Save for last Ultra stretch';
+    else reason = 'Healthy Ultra tank';
+    return {
+      step: idx + 1,
+      email: a.email,
+      shortName: a.email.split('@')[0],
+      planTier: a.planTier,
+      weeklyPct: a.combined.weeklyPct,
+      weeklyEqPct: a.combined.weeklyEqPct,
+      resetIso: a.combined.wkResetIso,
+      h5ResetIso: a.combined.h5ResetIso,
+      isCurrent: a.isCurrent,
+      tapClosed: a.combined.alertState === 'tap-closed',
+      reason,
+    };
+  });
+}
+
+/**
+ * Simulate the unified pool hour-by-hour for the next 7 days (168 hours)
+ * at bufferedDailyBurn = rawDailyBurn * 1.10 (+10% margin), factoring in exact
+ * weekly reset times of every account so we know:
+ *  - When current tank (without resets) would run dry
+ *  - Whether we cover the entire next 7 days with ZERO hold periods
+ *  - Exact calendar date/time of first potential hold (if any)
+ */
+function simulateUnifiedPool(accounts, dailyBurnInfo) {
+  const now = Date.now();
+  const maxPoolEq = Math.round(accounts.reduce((s, a) => s + (a.tierScale?.factor ?? 1) * 100, 0) * 10) / 10;
+  const currentPoolEq = Math.round(accounts.reduce((s, a) => s + a.combined.weeklyEqPct, 0) * 10) / 10;
+  const readyNowEq = Math.round(accounts.reduce((s, a) => s + a.combined.blueNowEqPct, 0) * 10) / 10;
+
+  const rawRate = dailyBurnInfo.rawDailyBurnEq;
+  const bufferedDailyBurnEq = Math.round(rawRate * BUFFER_MULTIPLIER * 10) / 10;
+  const hourlyBurnEq = bufferedDailyBurnEq / 24;
+
+  // 1. Current pool expiry (ignoring future resets)
+  const hoursCurrentLasts = hourlyBurnEq > 0 ? currentPoolEq / hourlyBurnEq : 999;
+  const currentPoolExpiresIso = new Date(now + Math.min(30 * 24, hoursCurrentLasts) * 3_600_000).toISOString();
+
+  // 2. Hour-by-hour 7-day simulation WITH scheduled weekly resets
+  const simAccounts = accounts
+    .filter((a) => !a.isForbidden)
+    .map((a) => ({
+      email: a.email,
+      tier: a.planTier,
+      capEq: (a.tierScale?.factor ?? 1) * 100,
+      remEq: a.combined.weeklyEqPct,
+      resetTs: a.combined.resetTs || now + 7 * 24 * 3_600_000,
+    }));
+
+  let firstHoldIso = null;
+  let holdHours = 0;
+  let minPoolDuringWeek = currentPoolEq;
+  let resetsCount = 0;
+
+  for (let h = 1; h <= 168; h++) {
+    const t = now + h * 3_600_000;
+    // Apply any account whose weekly tank resets this hour
+    for (const sa of simAccounts) {
+      if (sa.resetTs <= t) {
+        sa.remEq = sa.capEq;
+        sa.resetTs += 7 * 24 * 3_600_000;
+        resetsCount += 1;
+      }
+    }
+
+    // Consume hourlyBurnEq following optimal order (Ultra earliest reset -> Ultra -> Pro)
+    let need = hourlyBurnEq;
+    const order = [...simAccounts].sort((a, b) => {
+      const td = (TIER_PRIORITY[a.tier] ?? 9) - (TIER_PRIORITY[b.tier] ?? 9);
+      if (td !== 0) return td;
+      return a.resetTs - b.resetTs;
+    });
+    for (const sa of order) {
+      if (need <= 0) break;
+      const take = Math.min(sa.remEq, need);
+      sa.remEq -= take;
+      need -= take;
+    }
+
+    const totalRem = simAccounts.reduce((s, sa) => s + sa.remEq, 0);
+    if (totalRem < minPoolDuringWeek) minPoolDuringWeek = totalRem;
+
+    if (need > 0.01) {
+      holdHours += 1;
+      if (!firstHoldIso) firstHoldIso = new Date(t).toISOString();
     }
   }
-  for (const tier of ['ultra', 'pro', 'free']) {
-    const anyInTier = pool.filter((a) => a.planTier === tier);
-    if (anyInTier.length > 0) {
-      anyInTier.sort(compareWithinTier);
-      return anyInTier[0];
-    }
-  }
-  return null;
+
+  // Next upcoming reset across Ultra accounts
+  const upcomingResets = accounts
+    .filter((a) => a.combined.resetTs && a.combined.resetTs > now)
+    .sort((a, b) => a.combined.resetTs - b.combined.resetTs)
+    .slice(0, 3)
+    .map((a) => ({
+      email: a.email,
+      shortName: a.email.split('@')[0],
+      planTier: a.planTier,
+      resetIso: a.combined.wkResetIso,
+      refillEq: Math.round((a.tierScale?.factor ?? 1) * 100),
+    }));
+
+  const coveredWithoutHold = holdHours === 0;
+  const daysCoverageWithResets = coveredWithoutHold
+    ? 7
+    : Math.round(((new Date(firstHoldIso).getTime() - now) / (24 * 3_600_000)) * 10) / 10;
+
+  return {
+    currentPoolEq,
+    maxPoolEq,
+    poolPct: maxPoolEq > 0 ? Math.round((currentPoolEq / maxPoolEq) * 100) : 0,
+    readyNowEq,
+    rawDailyBurnEq: rawRate,
+    bufferedDailyBurnEq,
+    bufferPct: 10,
+    rateSource: dailyBurnInfo.source,
+    currentPoolExpiresIso,
+    coveredWithoutHold,
+    firstHoldIso,
+    holdHours,
+    daysCoverageWithResets,
+    minPoolDuringWeek: Math.round(minPoolDuringWeek * 10) / 10,
+    resetsCount,
+    upcomingResets,
+  };
 }
 
 async function getAccountsPayload() {
@@ -340,28 +508,26 @@ async function getAccountsPayload() {
     const planTier = TIER_SCALE[manualTier] ? manualTier : detectedTier;
     const tierScale = TIER_SCALE[planTier];
     const { gemini, backup } = parseAccountQuotas(a.quota, tierScale.factor);
-    const isActiveClassic = Boolean(a.is_active || a.is_active_classic) || (Boolean(activeClassicEmail) && emailLower === activeClassicEmail);
-    const isActiveIde = Boolean(a.is_active_ide) || (Boolean(activeIdeEmail) && emailLower === activeIdeEmail);
-    const isActiveAgy = Boolean(a.is_active_agy) || (Boolean(activeAgyEmail) && emailLower === activeAgyEmail);
+    const isActiveClassic =
+      Boolean(a.is_active || a.is_active_classic) ||
+      (Boolean(activeClassicEmail) && emailLower === activeClassicEmail);
+    const isActiveIde =
+      Boolean(a.is_active_ide) || (Boolean(activeIdeEmail) && emailLower === activeIdeEmail);
+    const isActiveAgy =
+      Boolean(a.is_active_agy) || (Boolean(activeAgyEmail) && emailLower === activeAgyEmail);
 
     const acct = {
       id: a.id || email,
       email,
       name: a.name || '',
-      avatarUrl: a.avatar_url || '',
       planTier,
       detectedTier,
       tierOverridden: Boolean(manualTier),
       tierScale,
-      status: a.status || 'active',
       isForbidden: Boolean(a.quota?.is_forbidden),
       isCurrent: isActiveClassic || isActiveIde || isActiveAgy,
-      isActiveClassic,
-      isActiveIde,
-      isActiveAgy,
       gemini,
       backup,
-      checkedAt: a.quota?.subscription_status?.checked_at || null,
       isNextPreferred: false,
       combined: null,
     };
@@ -369,21 +535,25 @@ async function getAccountsPayload() {
     return acct;
   });
 
-  // Strict tier-first waterfall: Ultra (usable) -> Pro (usable) -> Free (usable)
-  const nextPreferred = pickNextPreferred(accounts);
-  const nextPreferredId = nextPreferred?.id || null;
+  // Record 30m history & compute unified pool forecast + optimal switching path
+  const history = recordHistorySnapshot(accounts);
+  const dailyBurnInfo = calculateDailyBurnRate(accounts, history);
+  const unifiedPool = simulateUnifiedPool(accounts, dailyBurnInfo);
+  const optimalPath = buildOptimalPath(accounts);
 
+  // Next preferred = first non-current account in the optimal switching path
+  const nextStep = optimalPath.find((step) => !step.isCurrent);
+  const nextPreferredEmail = nextStep?.email || null;
   for (const a of accounts) {
-    a.isNextPreferred = Boolean(nextPreferredId && a.id === nextPreferredId);
+    a.isNextPreferred = Boolean(nextPreferredEmail && a.email === nextPreferredEmail);
   }
 
-  // Order: Currently In Use first -> Next Preferred second -> Ultra -> Pro -> Free (highest quota first within each tier)
+  // Sort display list: Currently In Use first -> Optimal Switch Path order
+  const pathRank = new Map(optimalPath.map((p) => [p.email, p.step]));
   accounts.sort((a, b) => {
     if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
     if (a.isNextPreferred !== b.isNextPreferred) return a.isNextPreferred ? -1 : 1;
-    const tDiff = (TIER_PRIORITY[a.planTier] ?? 9) - (TIER_PRIORITY[b.planTier] ?? 9);
-    if (tDiff !== 0) return tDiff;
-    return compareWithinTier(a, b);
+    return (pathRank.get(a.email) ?? 99) - (pathRank.get(b.email) ?? 99);
   });
 
   lastPollAt = Date.now();
@@ -391,16 +561,12 @@ async function getAccountsPayload() {
   return {
     accounts,
     currentEmail: activeClassicEmail || activeIdeEmail || activeAgyEmail || null,
-    nextPreferredEmail: nextPreferred?.email || null,
-    current: {
-      classic: activeClassicEmail || null,
-      ide: activeIdeEmail || null,
-      agy: activeAgyEmail || null,
-    },
+    nextPreferredEmail,
+    unifiedPool,
+    optimalPath,
     serviceStatus: statusRes.stdout || statusRes.stderr || 'unknown',
     refreshIntervalMs: REFRESH_INTERVAL_MS,
     checkedAt: new Date(lastPollAt).toISOString(),
-    nextRefreshAt: new Date(lastPollAt + REFRESH_INTERVAL_MS).toISOString(),
   };
 }
 
@@ -410,40 +576,18 @@ function startGoogleOAuthLogin() {
       resolve({ ok: true, state: 'pending', authUrl: activeLogin.authUrl });
       return;
     }
-
     if (activeLogin.child) {
-      try {
-        activeLogin.child.kill('SIGTERM');
-      } catch {
-        // ignore
-      }
+      try { activeLogin.child.kill('SIGTERM'); } catch {}
     }
-
-    activeLogin = {
-      state: 'pending',
-      authUrl: null,
-      email: null,
-      error: null,
-      child: null,
-    };
-
+    activeLogin = { state: 'pending', authUrl: null, email: null, error: null, child: null };
     const child = spawn(RUNTIME_NODE, [RUNTIME_CLI, 'account', 'login'], {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     activeLogin.child = child;
-
     let resolved = false;
     let combined = '';
-    const done = (payload) => {
-      if (resolved) return;
-      resolved = true;
-      resolve(payload);
-    };
-
-    const timer = setTimeout(() => {
-      done({ ok: false, error: 'Timed out waiting for Google OAuth sign-in URL.' });
-    }, 15_000);
-
+    const done = (payload) => { if (!resolved) { resolved = true; resolve(payload); } };
+    const timer = setTimeout(() => done({ ok: false, error: 'Timed out waiting for Google OAuth sign-in URL.' }), 15_000);
     const onChunk = (buf) => {
       combined += buf.toString('utf-8');
       const urlMatch = combined.match(/https:\/\/accounts\.google\.com\/[^\s]+/);
@@ -458,30 +602,16 @@ function startGoogleOAuthLogin() {
         activeLogin.email = addedMatch[1];
       }
     };
-
     child.stdout.on('data', onChunk);
     child.stderr.on('data', onChunk);
-
     child.on('exit', (code) => {
       clearTimeout(timer);
       activeLogin.child = null;
       if (activeLogin.state !== 'succeeded') {
-        if (code === 0) {
-          activeLogin.state = 'succeeded';
-        } else {
-          activeLogin.state = 'failed';
-          activeLogin.error = combined.includes('login-active')
-            ? 'Another sign-in window is already active. Complete it first.'
-            : combined.trim().slice(-300) || `Sign-in exited with code ${code}`;
-        }
+        activeLogin.state = code === 0 ? 'succeeded' : 'failed';
+        if (code !== 0) activeLogin.error = combined.trim().slice(-250) || `Exited with code ${code}`;
       }
-      done({
-        ok: activeLogin.state === 'succeeded',
-        state: activeLogin.state,
-        authUrl: activeLogin.authUrl,
-        email: activeLogin.email,
-        error: activeLogin.error,
-      });
+      done({ ok: activeLogin.state === 'succeeded', ...activeLogin, child: undefined });
     });
   });
 }
@@ -489,11 +619,7 @@ function startGoogleOAuthLogin() {
 const server = http.createServer(async (req, res) => {
   try {
     setCors(req, res);
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
     const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
     const pathname = url.pathname;
@@ -502,7 +628,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, {
         ok: true,
         app: 'GuruKulaDesam Quota Monitor',
-        version: '1.1.0',
+        version: '2.0.0',
         host: os.hostname(),
         refreshIntervalMinutes: 30,
         timestamp: new Date().toISOString(),
@@ -511,6 +637,15 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/accounts' && req.method === 'GET') {
       return sendJson(req, res, 200, await getAccountsPayload());
+    }
+
+    if (pathname === '/api/accounts/tier' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const tier = ['auto', 'ultra', 'pro', 'free'].includes(body.tier) ? body.tier : 'auto';
+      if (!email) return sendJson(req, res, 400, { ok: false, error: 'Missing email' });
+      saveAccountTier(email, tier);
+      return sendJson(req, res, 200, { ok: true, email, tier });
     }
 
     if (pathname === '/api/accounts/login' && req.method === 'POST') {
@@ -524,22 +659,6 @@ const server = http.createServer(async (req, res) => {
         authUrl: activeLogin.authUrl,
         email: activeLogin.email,
         error: activeLogin.error,
-      });
-    }
-
-    if (pathname === '/api/accounts/tier' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      const email = String(body.email || '').trim().toLowerCase();
-      const tier = ['auto', 'ultra', 'pro', 'free'].includes(body.tier) ? body.tier : 'auto';
-      if (!email) return sendJson(req, res, 400, { ok: false, error: 'Missing email' });
-      saveAccountTier(email, tier);
-      return sendJson(req, res, 200, { ok: true, email, tier });
-    }
-
-    if (pathname === '/api/accounts/switch' && req.method === 'POST') {
-      return sendJson(req, res, 410, {
-        ok: false,
-        error: 'Automated kill-and-relaunch switching is disabled to protect your active Antigravity sessions. Switch accounts safely via Antigravity\'s own profile menu.',
       });
     }
 
@@ -567,12 +686,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Keep core healthy and poll every 30 minutes in the background
+// Background 30-minute refresh & history logging
 setInterval(() => {
   getAccountsPayload().catch(() => {});
 }, REFRESH_INTERVAL_MS);
 
 server.listen(PORT, HOST, () => {
-  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (30m auto-refresh active)`);
-  ensureCoreRunning().catch(() => {});
+  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (30m auto-refresh + unified pool forecast)`);
+  ensureCoreRunning().then(() => getAccountsPayload().catch(() => {})).catch(() => {});
 });
