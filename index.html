@@ -703,7 +703,7 @@
       </div>
       <div class="header-actions">
         <span id="statusPill" class="pill pill-muted">Syncing...</span>
-        <span id="refreshCountdownPill" class="pill pill-muted">Auto: 30m</span>
+        <span id="refreshCountdownPill" class="pill pill-muted">Auto: 2m</span>
         <button id="themeBtn" class="btn">☾ Dark</button>
         <button id="refreshBtn" class="btn">↻ Refresh</button>
         <button id="addBtn" class="btn">+ Add Account</button>
@@ -719,6 +719,8 @@
       <div id="toastText"></div>
       <a id="oauthOpenBtn" class="btn hidden" href="#" target="_blank" rel="noreferrer">Open Google Sign-In ↗</a>
     </div>
+
+    <div id="actionNowBanner" class="banner hidden" style="background:var(--cur-bg);border-color:var(--cur-border);color:var(--cur-text);font-weight:700;"></div>
 
     <section id="verdictCard" class="verdict-card status-green">
       <!-- Unified Pool Pie + Consumption/Earned Rates + GREEN/AMBER/RED Status -->
@@ -826,13 +828,13 @@
     </section>
 
     <footer>
-      <div>GuruKulaDesam Quota Monitor · 10m desktop low-quota warnings · 30m cloud sync</div>
+      <div>GuruKulaDesam Quota Monitor · 2m active watch · 5m full Google sync · 10m cloud sync</div>
       <div id="lastCheckedFoot">—</div>
     </footer>
   </div>
 
   <script>
-    const REFRESH_MS = 30 * 60 * 1000;
+    const REFRESH_MS = 2 * 60 * 1000;
     const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const serverUrl =
       location.hostname === '127.0.0.1' || location.hostname === 'localhost'
@@ -944,6 +946,22 @@
       const list = payload?.accounts || [];
       const pool = payload?.unifiedPool;
       const path = payload?.optimalPath || [];
+
+      // High-clarity RIGHT NOW action banner (shows immediately if on Pro while Ultra is open, or current 5h is low)
+      const actionBanner = document.getElementById('actionNowBanner');
+      const curAcct = list.find((a) => a.isCurrent);
+      const openUltra = list.find((a) => a.planTier === 'ultra' && !a.isCurrent && a.combined.fiveHourPct >= 20 && a.combined.weeklyPct >= 10);
+      const nextAcct = list.find((a) => a.isNextPreferred);
+      if (curAcct && curAcct.planTier !== 'ultra' && openUltra) {
+        actionBanner.innerHTML = `<div>★ <strong>Ultra Ready Now:</strong> You are on Pro (${esc(curAcct.email)}, ${Math.round(curAcct.combined.fiveHourPct)}% 5h). Switch to <strong>${esc(openUltra.email)}</strong> (${Math.round(openUltra.combined.fiveHourPct)}% 5h · ${openUltra.combined.weeklyUnits.toLocaleString()} u).</div>`;
+        actionBanner.classList.remove('hidden');
+      } else if (curAcct && (curAcct.combined.fiveHourPct <= (curAcct.planTier !== 'ultra' ? 25 : 15) || curAcct.combined.weeklyPct <= 5)) {
+        const nxt = nextAcct ? `Switch next to <strong>${esc(nextAcct.email)}</strong> (${Math.round(nextAcct.combined.fiveHourPct)}% 5h · ${nextAcct.combined.weeklyUnits.toLocaleString()} u).` : 'All other taps cooling down.';
+        actionBanner.innerHTML = `<div>⚠ <strong>Switch Soon:</strong> ${esc(curAcct.email)} is at ${Math.round(curAcct.combined.fiveHourPct)}% 5h (${curAcct.combined.weeklyUnits.toLocaleString()} u). ${nxt}</div>`;
+        actionBanner.classList.remove('hidden');
+      } else {
+        actionBanner.classList.add('hidden');
+      }
 
       const vCard = document.getElementById('verdictCard');
       if (pool) {
@@ -1209,7 +1227,8 @@
         else if (c.alertState === 'weekly-low') badges.push('<span class="pill pill-warn">Low weekly</span>');
 
         const acctUnits = c.weeklyUnits ?? Math.round((c.weeklyEqPct || 0) * 10);
-        const primaryNum = `${acctUnits.toLocaleString()} <small>u</small>`;
+        const h5Pct = Math.round(c.fiveHourPct ?? 0);
+        const primaryNum = `<small style="margin-right:6px;font-weight:700;color:${h5Pct >= 20 ? 'var(--accent)' : 'var(--danger-text)'}">${h5Pct}% 5h ·</small>${acctUnits.toLocaleString()} <small>u</small>`;
         const expText = hasExpiry ? `Refills <strong>${esc(fmtCalendarDate(c.wkResetIso))}</strong>` : '<strong>Unused · Full</strong>';
         const bkWk = a.backup?.weekly?.pct;
         const bkHtml = bkWk != null ? `<span class="bk-mini">Backup <span class="bk-track"><span class="bk-fill" style="width:${Math.max(0, Math.min(100, bkWk))}%"></span></span></span>` : '';

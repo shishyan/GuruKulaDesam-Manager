@@ -25,10 +25,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.GKD_MANAGER_PORT || 47890);
 const HOST = '127.0.0.1';
-const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
-const ALERT_WATCH_INTERVAL_MS = 10 * 60 * 1000; // 10-minute early-warning watch
-const LOW_5H_THRESHOLD_PCT = 15;
-const CRITICAL_5H_THRESHOLD_PCT = 5;
+const REFRESH_INTERVAL_MS = 2 * 60 * 1000; // 2-minute live UI auto-refresh
+const ACTIVE_WATCH_INTERVAL_MS = 2 * 60 * 1000; // 2-minute live Google poll of active account
+const FULL_WATCH_INTERVAL_MS = 5 * 60 * 1000; // 5-minute full 6-account Google sync
+const LOW_5H_ULTRA_PCT = 15;
+const CRIT_5H_ULTRA_PCT = 5;
+const LOW_5H_PRO_PCT = 25;
+const CRIT_5H_PRO_PCT = 10;
 const ICON_PATH = path.join(__dirname, 'icon.svg');
 const BURST_SHARE_OF_WEEKLY = 20.0; // 1 full 5h burst = 1/5th (20%) of weekly tank
 const BUFFER_MULTIPLIER = 1.10; // +10% safety margin on consumption rate
@@ -59,13 +62,14 @@ const ALLOWED_ORIGINS = new Set([
 let activeLogin = { state: 'idle', authUrl: null, email: null, error: null, child: null };
 let lastPollAt = Date.now();
 const sentAlerts = new Set();
+const prevTapClosedEmails = new Set();
 
 function sendDesktopNotification(title, body, urgency = 'normal') {
   const args = [
     '--app-name=GuruKulaDesam Quota Monitor',
     `--urgency=${urgency}`,
     '-t',
-    urgency === 'critical' ? '15000' : '9000',
+    urgency === 'critical' ? '15000' : '10000',
   ];
   if (fs.existsSync(ICON_PATH)) args.push('-i', ICON_PATH);
   args.push(title, body);
@@ -76,34 +80,73 @@ function evaluateEarlyWarnings(accounts, nextPreferredEmail) {
   const current = accounts.find((a) => a.isCurrent);
   const nextAcct = accounts.find((a) => a.email === nextPreferredEmail);
   const nextHint = nextAcct
-    ? `Switch next to ${nextAcct.email} (${Math.round(nextAcct.combined.weeklyPct)}% weekly).`
+    ? `Switch next to ${nextAcct.email} (${Math.round(nextAcct.combined.fiveHourPct)}% 5h / ${nextAcct.combined.weeklyUnits} u).`
     : 'Check GuruKulaDesam Quota Monitor for your next account.';
 
   if (current) {
     const h5 = current.combined.fiveHourPct;
     const wk = current.combined.weeklyPct;
+    const isProOrFree = current.planTier !== 'ultra';
+    const lowThresh = isProOrFree ? LOW_5H_PRO_PCT : LOW_5H_ULTRA_PCT;
+    const critThresh = isProOrFree ? CRIT_5H_PRO_PCT : CRIT_5H_ULTRA_PCT;
     const winKey = current.combined.h5ResetIso || new Date().toISOString().slice(0, 13);
 
-    if (h5 <= CRITICAL_5H_THRESHOLD_PCT || wk <= CRITICAL_5H_THRESHOLD_PCT) {
+    if (h5 <= critThresh || wk <= 5) {
       const k = `crit:${current.email}:${winKey}`;
       if (!sentAlerts.has(k)) {
         sentAlerts.add(k);
         sendDesktopNotification(
           'Quota Almost Empty — Switch Now',
-          `${current.email} is at ${Math.round(h5)}% (5h) / ${Math.round(wk)}% (weekly). Finish this step — ${nextHint}`,
+          `${current.email} is at ${Math.round(h5)}% (5h) / ${current.combined.weeklyUnits} u weekly. ${nextHint}`,
           'critical',
         );
       }
-    } else if (h5 <= LOW_5H_THRESHOLD_PCT) {
+    } else if (h5 <= lowThresh) {
       const k = `low:${current.email}:${winKey}`;
       if (!sentAlerts.has(k)) {
         sentAlerts.add(k);
         sendDesktopNotification(
-          '5-Hour Quota Below 15% — Plan Switch',
-          `${current.email} has ${Math.round(h5)}% left in its 5h tap. ${nextHint}`,
+          `5-Hour Quota Below ${lowThresh}% — Plan Switch`,
+          `${current.email} has ${Math.round(h5)}% left in its 5h window. ${nextHint}`,
           'normal',
         );
       }
+    }
+
+    // Immediate alert when user is on Pro/Free while an Ultra account is wide open!
+    if (isProOrFree) {
+      const openUltra = accounts.find(
+        (a) => a.planTier === 'ultra' && !a.isCurrent && a.combined.fiveHourPct >= 20 && a.combined.weeklyPct >= 10,
+      );
+      if (openUltra) {
+        const halfHourKey = Math.floor(Date.now() / (30 * 60_000));
+        const k = `pro-to-ultra:${openUltra.email}:${halfHourKey}`;
+        if (!sentAlerts.has(k)) {
+          sentAlerts.add(k);
+          sendDesktopNotification(
+            'Ultra Account Open — Switch Off Pro',
+            `${openUltra.email} (Ultra) is open (${Math.round(openUltra.combined.fiveHourPct)}% 5h / ${openUltra.combined.weeklyUnits} u). Switch off ${current.email} now.`,
+            'normal',
+          );
+        }
+      }
+    }
+  }
+
+  // Immediate alert the moment any previously locked Ultra account reopens its 5h tap
+  for (const a of accounts) {
+    if (a.planTier !== 'ultra') continue;
+    const isClosed = a.combined.fiveHourPct < 5 && a.combined.weeklyPct >= 10;
+    const isNowOpen = a.combined.fiveHourPct >= 20 && a.combined.weeklyPct >= 10;
+    if (isClosed) {
+      prevTapClosedEmails.add(a.email);
+    } else if (isNowOpen && prevTapClosedEmails.has(a.email)) {
+      prevTapClosedEmails.delete(a.email);
+      sendDesktopNotification(
+        'Ultra 5-Hour Window Reopened',
+        `${a.email} just reopened (${Math.round(a.combined.fiveHourPct)}% 5h / ${a.combined.weeklyUnits} u weekly).`,
+        'normal',
+      );
     }
   }
 
@@ -116,7 +159,7 @@ function evaluateEarlyWarnings(accounts, nextPreferredEmail) {
         sentAlerts.add(k);
         sendDesktopNotification(
           'Ultra Quota Expiring Within 24h',
-          `${a.email} still has ${Math.round(a.combined.weeklyPct)}% weekly quota resetting soon — switch to it so it isn't wasted.`,
+          `${a.email} still has ${a.combined.weeklyUnits} u resetting soon — switch to it so it isn't wasted.`,
           'normal',
         );
       }
@@ -218,7 +261,39 @@ function callCoreRpc(route, jsonBody, timeoutMs = 25_000) {
 }
 
 let lastLiveRefreshAt = 0;
+let lastActiveRefreshAt = 0;
 let liveRefreshInFlight = null;
+
+async function refreshActiveAccountLive() {
+  if (liveRefreshInFlight) return false;
+  try {
+    await ensureCoreRunning();
+    const views = await callCoreRpc('accountViews', undefined, 8_000);
+    if (!Array.isArray(views) || views.length === 0) return false;
+    const activeEmail = detectActiveClassicEmailFromDisk();
+    const now = Date.now();
+    // Refresh the active account + any locked account whose 5h reset time has just passed!
+    const toRefresh = views.filter((v) => {
+      if (activeEmail && String(v.email || '').toLowerCase() === activeEmail) return true;
+      const g = (v.quota?.quota_groups || [])[0];
+      const h5 = g?.buckets?.find((b) => b.window === '5h');
+      if (h5 && Number(h5.remaining_fraction) < 0.05 && h5.reset_time) {
+        const rst = new Date(h5.reset_time).getTime();
+        if (Number.isFinite(rst) && rst <= now + 60_000) return true;
+      }
+      return false;
+    });
+    if (toRefresh.length === 0) return false;
+    await Promise.allSettled(
+      toRefresh.map((v) => callCoreRpc('accountRefreshQuota', { accountId: v.id }, 20_000)),
+    );
+    lastActiveRefreshAt = Date.now();
+    return true;
+  } catch (err) {
+    console.warn('[gkd-manager] Active account refresh warning:', err?.message || err);
+    return false;
+  }
+}
 
 async function refreshAllAccountsLive(force = false) {
   const now = Date.now();
@@ -1028,11 +1103,16 @@ function simulateUnifiedPool(accounts, dailyBurnInfo) {
   };
 }
 
-async function getAccountsPayload({ forceLiveRefresh = false } = {}) {
+async function getAccountsPayload({ forceLiveRefresh = false, activeOnlyRefresh = false } = {}) {
   await ensureCoreRunning();
 
-  // Pull real live Google quotas if forced or older than 5 minutes (prevents frozen cache!)
-  await refreshAllAccountsLive(forceLiveRefresh);
+  if (forceLiveRefresh) {
+    await refreshAllAccountsLive(true);
+  } else if (activeOnlyRefresh) {
+    await refreshActiveAccountLive();
+  } else if (Date.now() - lastLiveRefreshAt >= LIVE_REFRESH_TTL_MS) {
+    await refreshAllAccountsLive(false);
+  }
 
   const [listRes, curClassicRes, curIdeRes, curAgyRes, statusRes] = await Promise.all([
     runCli(['account', 'list']),
@@ -1261,12 +1341,17 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Background 10-minute live Google quota refresh + early-warning watch + history tracking
+// Background 2-minute live poll of the currently active account + any Ultra whose 5h reset just passed
+setInterval(() => {
+  getAccountsPayload({ activeOnlyRefresh: true }).catch(() => {});
+}, ACTIVE_WATCH_INTERVAL_MS);
+
+// Background 5-minute full 6-account live Google sync + history tracking
 setInterval(() => {
   getAccountsPayload({ forceLiveRefresh: true }).catch(() => {});
-}, ALERT_WATCH_INTERVAL_MS);
+}, FULL_WATCH_INTERVAL_MS);
 
 server.listen(PORT, HOST, () => {
-  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (10m live Google sync + early-warning watch)`);
+  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (2m active watch + 5m full Google sync)`);
   ensureCoreRunning().then(() => getAccountsPayload({ forceLiveRefresh: true }).catch(() => {})).catch(() => {});
 });
