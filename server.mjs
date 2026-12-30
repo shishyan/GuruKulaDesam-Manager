@@ -438,82 +438,315 @@ function buildOptimalPath(accounts) {
 }
 
 /**
- * Simulate the unified pool hour-by-hour for the next 7 days (168 hours)
- * at bufferedDailyBurn = rawDailyBurn * 1.10 (+10% margin), factoring in exact
- * weekly reset times of every account so we know:
- *  - When current tank (without resets) would run dry
- *  - Whether we cover the entire next 7 days with ZERO hold periods
- *  - Exact calendar date/time of first potential hold (if any)
+ * Simulate the unified pool over 30 days (month/quarter sustainability) with REAL
+ * 5-hour tap cooldowns + weekly resets + interleaved account rotation:
+ *  - First 72h at 30-min resolution -> produces real interleaved 5h/weekly switch shifts!
+ *  - Hours 72..720 (30 days) at 1h resolution -> long-horizon monthly/quarterly verdict!
+ *  - Computes GREEN / AMBER / RED sustainability status comparing burn rate vs pooled weekly salary.
  */
 function simulateUnifiedPool(accounts, dailyBurnInfo) {
   const now = Date.now();
-  const maxPoolEq = Math.round(accounts.reduce((s, a) => s + (a.tierScale?.factor ?? 1) * 100, 0) * 10) / 10;
-  const currentPoolEq = Math.round(accounts.reduce((s, a) => s + a.combined.weeklyEqPct, 0) * 10) / 10;
-  const readyNowEq = Math.round(accounts.reduce((s, a) => s + a.combined.blueNowEqPct, 0) * 10) / 10;
+  const HOUR_MS = 3_600_000;
+  const WEEK_MS = 7 * 24 * HOUR_MS;
+
+  const activeAccounts = accounts.filter((a) => !a.isForbidden);
+  const maxPoolEq = Math.round(activeAccounts.reduce((s, a) => s + (a.tierScale?.factor ?? 1) * 100, 0) * 10) / 10;
+  const currentPoolEq = Math.round(activeAccounts.reduce((s, a) => s + a.combined.weeklyEqPct, 0) * 10) / 10;
+  const readyNowEq = Math.round(activeAccounts.reduce((s, a) => s + a.combined.blueNowEqPct, 0) * 10) / 10;
+  const poolPct = maxPoolEq > 0 ? Math.round((currentPoolEq / maxPoolEq) * 100) : 0;
 
   const rawRate = dailyBurnInfo.rawDailyBurnEq;
   const bufferedDailyBurnEq = Math.round(rawRate * BUFFER_MULTIPLIER * 10) / 10;
   const hourlyBurnEq = bufferedDailyBurnEq / 24;
 
-  // 1. Current pool expiry (ignoring future resets)
-  const hoursCurrentLasts = hourlyBurnEq > 0 ? currentPoolEq / hourlyBurnEq : 999;
-  const currentPoolExpiresIso = new Date(now + Math.min(30 * 24, hoursCurrentLasts) * 3_600_000).toISOString();
+  // Long-horizon "family finance" income vs spend rate
+  const dailyIncomeEq = maxPoolEq / 7; // 100% of pooled weekly salaries / 7 days
+  const dailyIncomePoolPct = Math.round((100 / 7) * 10) / 10; // 14.3% / day
+  const dailyBurnPoolPct = maxPoolEq > 0 ? Math.round((bufferedDailyBurnEq / maxPoolEq) * 1000) / 10 : 0;
+  const sustainabilityRatioPct = dailyIncomeEq > 0 ? Math.round((bufferedDailyBurnEq / dailyIncomeEq) * 100) : 0;
 
-  // 2. Hour-by-hour 7-day simulation WITH scheduled weekly resets
-  const simAccounts = accounts
-    .filter((a) => !a.isForbidden)
-    .map((a) => ({
+  // 1. Current pool expiry (ignoring future salary refills)
+  const hoursCurrentLasts = hourlyBurnEq > 0 ? currentPoolEq / hourlyBurnEq : 999;
+  const currentPoolExpiresIso = new Date(now + Math.min(30 * 24, hoursCurrentLasts) * HOUR_MS).toISOString();
+
+  // 2. Real interleaved 5-hour tap + weekly tank simulation over 30 days (720 hours)
+  const simAccounts = activeAccounts.map((a) => {
+    const capEq = (a.tierScale?.factor ?? 1) * 100;
+    const h5CapEq = capEq * (BURST_SHARE_OF_WEEKLY / 100);
+    const h5TsRaw = a.combined.h5ResetIso ? new Date(a.combined.h5ResetIso).getTime() : NaN;
+    return {
       email: a.email,
+      shortName: a.email.split('@')[0],
       tier: a.planTier,
-      capEq: (a.tierScale?.factor ?? 1) * 100,
-      remEq: a.combined.weeklyEqPct,
-      resetTs: a.combined.resetTs || now + 7 * 24 * 3_600_000,
-    }));
+      isInitialCurrent: Boolean(a.isCurrent),
+      capEq,
+      h5CapEq,
+      wkRemEq: a.combined.weeklyEqPct,
+      h5RemEq: Math.min(a.combined.weeklyEqPct, a.combined.blueNowEqPct),
+      wkResetTs: a.combined.resetTs || now + WEEK_MS,
+      h5ResetTs: Number.isFinite(h5TsRaw) && h5TsRaw > now ? h5TsRaw : null,
+    };
+  });
 
   let firstHoldIso = null;
-  let holdHours = 0;
+  let firstHoldType = null;
+  let holdHours7d = 0;
+  let holdHours30d = 0;
   let minPoolDuringWeek = currentPoolEq;
   let resetsCount = 0;
+  let activeSimEmail = simAccounts.find((s) => s.isInitialCurrent)?.email || null;
 
-  for (let h = 1; h <= 168; h++) {
-    const t = now + h * 3_600_000;
-    // Apply any account whose weekly tank resets this hour
+  const rawShifts = []; // 30-min shift trace over first 48h
+
+  // Step schedule: 0.5h for first 72h, then 1.0h from 72h to 720h (30 days)
+  let elapsedH = 0;
+  while (elapsedH < 720) {
+    const dtH = elapsedH < 72 ? 0.5 : 1.0;
+    const tStart = now + elapsedH * HOUR_MS;
+    const tEnd = now + (elapsedH + dtH) * HOUR_MS;
+
+    // Apply weekly salary refills & 5-hour tap cooldown unlocks
     for (const sa of simAccounts) {
-      if (sa.resetTs <= t) {
-        sa.remEq = sa.capEq;
-        sa.resetTs += 7 * 24 * 3_600_000;
-        resetsCount += 1;
+      if (sa.wkResetTs <= tStart) {
+        sa.wkRemEq = sa.capEq;
+        sa.h5RemEq = sa.h5CapEq;
+        sa.h5ResetTs = null;
+        sa.wkResetTs += WEEK_MS;
+        if (elapsedH < 168) resetsCount += 1;
+      }
+      if (sa.h5ResetTs !== null && sa.h5ResetTs <= tStart) {
+        sa.h5RemEq = Math.min(sa.wkRemEq, sa.h5CapEq);
+        sa.h5ResetTs = null;
       }
     }
 
-    // Consume hourlyBurnEq following optimal order (Ultra earliest reset -> Ultra -> Pro)
-    let need = hourlyBurnEq;
-    const order = [...simAccounts].sort((a, b) => {
-      const td = (TIER_PRIORITY[a.tier] ?? 9) - (TIER_PRIORITY[b.tier] ?? 9);
-      if (td !== 0) return td;
-      return a.resetTs - b.resetTs;
-    });
-    for (const sa of order) {
-      if (need <= 0) break;
-      const take = Math.min(sa.remEq, need);
-      sa.remEq -= take;
+    let need = hourlyBurnEq * dtH;
+    const candidates = simAccounts
+      .filter((sa) => Math.min(sa.wkRemEq, sa.h5RemEq) > 0.05)
+      .sort((a, b) => {
+        const td = (TIER_PRIORITY[a.tier] ?? 9) - (TIER_PRIORITY[b.tier] ?? 9);
+        if (td !== 0) return td;
+
+        // Priority 1 within tier: urgent expiring weekly surplus (<= 72h & >= 15% left)
+        const aHrs = (a.wkResetTs - tStart) / HOUR_MS;
+        const bHrs = (b.wkResetTs - tStart) / HOUR_MS;
+        const aUrgent = aHrs <= 72 && a.wkRemEq / a.capEq >= 0.15;
+        const bUrgent = bHrs <= 72 && b.wkRemEq / b.capEq >= 0.15;
+        if (aUrgent !== bUrgent) return aUrgent ? -1 : 1;
+        if (aUrgent && bUrgent) return aHrs - bHrs;
+
+        // Stick to currently-active account until its 5h tap finishes (avoid unnecessary switching)
+        const aStick = a.email === activeSimEmail && Math.min(a.wkRemEq, a.h5RemEq) > 0.2;
+        const bStick = b.email === activeSimEmail && Math.min(b.wkRemEq, b.h5RemEq) > 0.2;
+        if (aStick !== bStick) return aStick ? -1 : 1;
+
+        // Otherwise earliest weekly reset / fullest weekly tank
+        if (Math.abs(a.wkResetTs - b.wkResetTs) > 12 * HOUR_MS) return a.wkResetTs - b.wkResetTs;
+        return b.wkRemEq - a.wkRemEq;
+      });
+
+    let primaryUsed = null;
+    for (const sa of candidates) {
+      if (need <= 0.01) break;
+      const avail = Math.min(sa.wkRemEq, sa.h5RemEq);
+      if (avail <= 0.01) continue;
+      const take = Math.min(avail, need);
+      sa.wkRemEq -= take;
+      sa.h5RemEq -= take;
+      if (sa.h5ResetTs === null) sa.h5ResetTs = tStart + 5 * HOUR_MS;
       need -= take;
+      if (!primaryUsed) primaryUsed = sa;
     }
 
-    const totalRem = simAccounts.reduce((s, sa) => s + sa.remEq, 0);
-    if (totalRem < minPoolDuringWeek) minPoolDuringWeek = totalRem;
+    if (primaryUsed) {
+      activeSimEmail = primaryUsed.email;
+      if (elapsedH < 48) {
+        const hrsToWk = (primaryUsed.wkResetTs - tStart) / HOUR_MS;
+        rawShifts.push({
+          email: primaryUsed.email,
+          shortName: primaryUsed.shortName,
+          planTier: primaryUsed.tier,
+          startTs: tStart,
+          endTs: tEnd,
+          urgentExpiry: hrsToWk <= 72,
+          wkResetIso: new Date(primaryUsed.wkResetTs).toISOString(),
+        });
+      }
+    }
 
-    if (need > 0.01) {
-      holdHours += 1;
-      if (!firstHoldIso) firstHoldIso = new Date(t).toISOString();
+    const totalRem = simAccounts.reduce((s, sa) => s + sa.wkRemEq, 0);
+    if (elapsedH < 168 && totalRem < minPoolDuringWeek) minPoolDuringWeek = totalRem;
+
+    if (need > 0.05) {
+      holdHours30d += dtH;
+      if (elapsedH < 168) holdHours7d += dtH;
+      if (!firstHoldIso) {
+        firstHoldIso = new Date(tStart).toISOString();
+        firstHoldType = totalRem > 1.0 ? '5h-cooldown' : 'weekly-empty';
+      }
+      if (elapsedH < 48) {
+        rawShifts.push({
+          email: '__HOLD__',
+          shortName: totalRem > 1.0 ? '5h Cooldown' : 'Pool Empty',
+          planTier: 'hold',
+          startTs: tStart,
+          endTs: tEnd,
+          urgentExpiry: false,
+          wkResetIso: '',
+        });
+      }
+    }
+
+    elapsedH += dtH;
+  }
+
+  // 3. Real Active-Work Interleaved 5-Hour + Weekly Switch Schedule (next 24h of active bursts)
+  // During active work, a 20% 5-hour Ultra tap is consumed in ~2 hours (~10% Ultra-eq/hr),
+  // forcing interleaved 5h bounces back and forth across accounts as 5h taps lock & reopen!
+  const activeHourlyBurstEq = Math.max(9.5, bufferedDailyBurnEq / 10);
+  const rotAccounts = activeAccounts.map((a) => {
+    const capEq = (a.tierScale?.factor ?? 1) * 100;
+    const h5CapEq = capEq * (BURST_SHARE_OF_WEEKLY / 100);
+    const h5TsRaw = a.combined.h5ResetIso ? new Date(a.combined.h5ResetIso).getTime() : NaN;
+    return {
+      email: a.email,
+      shortName: a.email.split('@')[0],
+      tier: a.planTier,
+      isInitialCurrent: Boolean(a.isCurrent),
+      capEq,
+      h5CapEq,
+      wkRemEq: a.combined.weeklyEqPct,
+      h5RemEq: Math.min(a.combined.weeklyEqPct, a.combined.blueNowEqPct),
+      wkResetTs: a.combined.resetTs || now + WEEK_MS,
+      h5ResetTs: Number.isFinite(h5TsRaw) && h5TsRaw > now ? h5TsRaw : null,
+    };
+  });
+
+  const rotRaw = [];
+  let rotActiveEmail = rotAccounts.find((r) => r.isInitialCurrent)?.email || null;
+  const rotDtH = 0.25; // 15-min precision for 5h tap bounces
+  for (let stepIdx = 0; stepIdx < 72; stepIdx++) { // 18 hours of active rotation lookahead
+    const tStart = now + stepIdx * rotDtH * HOUR_MS;
+    const tEnd = tStart + rotDtH * HOUR_MS;
+
+    for (const ra of rotAccounts) {
+      if (ra.wkResetTs <= tStart) {
+        ra.wkRemEq = ra.capEq;
+        ra.h5RemEq = ra.h5CapEq;
+        ra.h5ResetTs = null;
+        ra.wkResetTs += WEEK_MS;
+      }
+      if (ra.h5ResetTs !== null && ra.h5ResetTs <= tStart) {
+        ra.h5RemEq = Math.min(ra.wkRemEq, ra.h5CapEq);
+        ra.h5ResetTs = null;
+      }
+    }
+
+    let need = activeHourlyBurstEq * rotDtH;
+    const candidates = rotAccounts
+      .filter((ra) => Math.min(ra.wkRemEq, ra.h5RemEq) > 0.2)
+      .sort((a, b) => {
+        const td = (TIER_PRIORITY[a.tier] ?? 9) - (TIER_PRIORITY[b.tier] ?? 9);
+        if (td !== 0) return td;
+
+        // Always prioritize an unlocked Ultra account with expiring weekly surplus (<= 72h & >= 15% left)
+        const aHrs = (a.wkResetTs - tStart) / HOUR_MS;
+        const bHrs = (b.wkResetTs - tStart) / HOUR_MS;
+        const aUrgent = aHrs <= 72 && a.wkRemEq / a.capEq >= 0.15;
+        const bUrgent = bHrs <= 72 && b.wkRemEq / b.capEq >= 0.15;
+        if (aUrgent !== bUrgent) return aUrgent ? -1 : 1;
+        if (aUrgent && bUrgent) return aHrs - bHrs;
+
+        // Stay on current account until its 5h tap finishes
+        const aStick = a.email === rotActiveEmail && Math.min(a.wkRemEq, a.h5RemEq) > 0.3;
+        const bStick = b.email === rotActiveEmail && Math.min(b.wkRemEq, b.h5RemEq) > 0.3;
+        if (aStick !== bStick) return aStick ? -1 : 1;
+
+        return b.wkRemEq - a.wkRemEq;
+      });
+
+    let primary = null;
+    for (const ra of candidates) {
+      if (need <= 0.05) break;
+      const avail = Math.min(ra.wkRemEq, ra.h5RemEq);
+      if (avail <= 0.05) continue;
+      const take = Math.min(avail, need);
+      ra.wkRemEq -= take;
+      ra.h5RemEq -= take;
+      if (ra.h5ResetTs === null) ra.h5ResetTs = tStart + 5 * HOUR_MS;
+      need -= take;
+      if (!primary) primary = ra;
+    }
+
+    if (primary) {
+      rotActiveEmail = primary.email;
+      const hrsToWk = (primary.wkResetTs - tStart) / HOUR_MS;
+      rotRaw.push({
+        email: primary.email,
+        shortName: primary.shortName,
+        planTier: primary.tier,
+        startTs: tStart,
+        endTs: tEnd,
+        urgentExpiry: hrsToWk <= 72,
+        wkResetIso: new Date(primary.wkResetTs).toISOString(),
+      });
+    } else if (need > 0.1) {
+      const totalWk = rotAccounts.reduce((s, ra) => s + ra.wkRemEq, 0);
+      rotRaw.push({
+        email: '__HOLD__',
+        shortName: totalWk > 1 ? '5h Cooldown' : 'Pool Empty',
+        planTier: 'hold',
+        startTs: tStart,
+        endTs: tEnd,
+        urgentExpiry: false,
+        wkResetIso: '',
+      });
     }
   }
 
-  // Next upcoming reset across Ultra accounts
-  const upcomingResets = accounts
+  // Merge consecutive steps on the same account into crisp interleaved 5h+weekly shifts
+  const mergedShifts = [];
+  const seenAccounts = new Set();
+  for (const s of rotRaw) {
+    const prev = mergedShifts[mergedShifts.length - 1];
+    if (prev && prev.email === s.email) {
+      prev.endTs = s.endTs;
+    } else {
+      const isReturn = s.email !== '__HOLD__' && seenAccounts.has(s.email);
+      if (s.email !== '__HOLD__') seenAccounts.add(s.email);
+      mergedShifts.push({
+        step: mergedShifts.length + 1,
+        email: s.email,
+        shortName: s.shortName,
+        planTier: s.planTier,
+        startTs: s.startTs,
+        endTs: s.endTs,
+        isReturn,
+        isHold: s.email === '__HOLD__',
+        urgentExpiry: s.urgentExpiry,
+        wkResetIso: s.wkResetIso,
+      });
+    }
+  }
+  const interleavedShifts = mergedShifts.slice(0, 7).map((sh) => ({
+    step: sh.step,
+    email: sh.email,
+    shortName: sh.shortName,
+    planTier: sh.planTier,
+    startIso: new Date(sh.startTs).toISOString(),
+    endIso: new Date(sh.endTs).toISOString(),
+    durationHours: Math.round(((sh.endTs - sh.startTs) / HOUR_MS) * 10) / 10,
+    isReturn: sh.isReturn,
+    isHold: sh.isHold,
+    urgentExpiry: sh.urgentExpiry,
+    wkResetIso: sh.wkResetIso,
+  }));
+
+  // Upcoming salary refills across all accounts
+  const upcomingResets = activeAccounts
     .filter((a) => a.combined.resetTs && a.combined.resetTs > now)
     .sort((a, b) => a.combined.resetTs - b.combined.resetTs)
-    .slice(0, 3)
+    .slice(0, 4)
     .map((a) => ({
       email: a.email,
       shortName: a.email.split('@')[0],
@@ -522,28 +755,54 @@ function simulateUnifiedPool(accounts, dailyBurnInfo) {
       refillEq: Math.round((a.tierScale?.factor ?? 1) * 100),
     }));
 
-  const coveredWithoutHold = holdHours === 0;
+  const coveredWithoutHold = holdHours7d === 0;
   const daysCoverageWithResets = coveredWithoutHold
     ? 7
-    : Math.round(((new Date(firstHoldIso).getTime() - now) / (24 * 3_600_000)) * 10) / 10;
+    : Math.round(((new Date(firstHoldIso).getTime() - now) / (24 * HOUR_MS)) * 10) / 10;
+
+  // Long-horizon GREEN / AMBER / RED sustainability verdict (Week + Month + Quarter)
+  let statusLevel = 'green';
+  let statusLabel = 'GREEN · Sustainable';
+  let statusReason = `Spending ${dailyBurnPoolPct}%/day vs ${dailyIncomePoolPct}%/day weekly salary earned — sustainable all month & quarter with zero holds.`;
+  if (sustainabilityRatioPct > 115 || holdHours7d > 3 || poolPct < 10) {
+    statusLevel = 'red';
+    statusLabel = 'RED · Hold Risk';
+    statusReason =
+      sustainabilityRatioPct > 115
+        ? `Spending ${dailyBurnPoolPct}%/day (${sustainabilityRatioPct}% of your ${dailyIncomePoolPct}%/day weekly salary) — pool dips to 0% around ${new Date(firstHoldIso || currentPoolExpiresIso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} unless pace eases.`
+        : `Low reserve (${poolPct}%) with ~${Math.round(holdHours7d)}h hold risk over the next 7 days.`;
+  } else if (sustainabilityRatioPct > 90 || holdHours30d > 0 || poolPct <= 30) {
+    statusLevel = 'amber';
+    statusLabel = 'AMBER · Tight Pace';
+    statusReason = `Spending ${dailyBurnPoolPct}%/day (${sustainabilityRatioPct}% of ${dailyIncomePoolPct}%/day salary) — workable across the month if you rotate 5h taps closely.`;
+  }
 
   return {
     currentPoolEq,
     maxPoolEq,
-    poolPct: maxPoolEq > 0 ? Math.round((currentPoolEq / maxPoolEq) * 100) : 0,
+    poolPct,
     readyNowEq,
     rawDailyBurnEq: rawRate,
     bufferedDailyBurnEq,
+    dailyIncomePoolPct,
+    dailyBurnPoolPct,
+    sustainabilityRatioPct,
+    statusLevel,
+    statusLabel,
+    statusReason,
     bufferPct: 10,
     rateSource: dailyBurnInfo.source,
     currentPoolExpiresIso,
     coveredWithoutHold,
     firstHoldIso,
-    holdHours,
+    firstHoldType,
+    holdHours: Math.round(holdHours7d * 10) / 10,
+    holdHours30d: Math.round(holdHours30d * 10) / 10,
     daysCoverageWithResets,
     minPoolDuringWeek: Math.round(minPoolDuringWeek * 10) / 10,
     resetsCount,
     upcomingResets,
+    interleavedShifts,
   };
 }
 
