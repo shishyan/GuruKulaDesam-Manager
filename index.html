@@ -468,7 +468,10 @@
       localStorage.setItem('gkd_theme', theme);
       document.getElementById('themeBtn').textContent = theme === 'dark' ? '☀ Light' : '☾ Dark';
     }
-    const savedTheme = localStorage.getItem('gkd_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    const urlTheme = new URLSearchParams(location.search).get('theme');
+    const savedTheme = (urlTheme === 'light' || urlTheme === 'dark')
+      ? urlTheme
+      : (localStorage.getItem('gkd_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
     applyTheme(savedTheme);
     document.getElementById('themeBtn').addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-theme');
