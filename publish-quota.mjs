@@ -19,7 +19,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'GuruKulaDesam-Manager');
 const PASS_FILE = path.join(CONFIG_DIR, 'admin-passphrase');
-const REPO_URL = 'https://github.com/shishyan/Vedic-Wisdom-Institute.git';
+const SITE_REPO_URL = 'https://github.com/shishyan/Vedic-Wisdom-Institute.git';
+const SNAPSHOT_REPO_URL = 'https://github.com/shishyan/GuruKulaDesam-Manager.git';
+const SNAPSHOT_BRANCH = 'quota-snapshot';
 const LOCAL_API = 'http://127.0.0.1:47890/api/accounts?refresh=1';
 const WITH_HTML = process.argv.includes('--with-html');
 
@@ -91,33 +93,48 @@ async function main() {
   };
 
   const encrypted = encryptPayload(sanitized, passphrase);
+  const encJson = JSON.stringify(encrypted, null, 2) + '\n';
+
+  // 1. Instant-delivery push to dedicated `quota-snapshot` branch on GuruKulaDesam-Manager
+  //    (zero GitHub Pages rebuild! Served in ~3s via raw.githubusercontent.com)
+  const snapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gkd-quota-snap-'));
+  try {
+    git(snapDir, ['init', '-b', SNAPSHOT_BRANCH]);
+    git(snapDir, ['remote', 'add', 'origin', SNAPSHOT_REPO_URL]);
+    fs.writeFileSync(path.join(snapDir, 'snapshot.enc.json'), encJson);
+    git(snapDir, ['add', 'snapshot.enc.json']);
+    git(snapDir, ['commit', '-m', `chore(quota): snapshot ${encrypted.updatedAt}`]);
+    git(snapDir, ['push', '--force', 'origin', SNAPSHOT_BRANCH]);
+    console.log(`[gkd-quota-publish] Instant snapshot pushed to ${SNAPSHOT_BRANCH} at ${encrypted.updatedAt}`);
+  } finally {
+    fs.rmSync(snapDir, { recursive: true, force: true });
+  }
+
+  // 2. Only touch Vedic-Wisdom-Institute when --with-html is explicitly passed (UI updates)
+  if (!WITH_HTML) return;
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gkd-quota-pub-'));
   try {
-    // Ultra-fast partial sparse checkout: downloads ONLY quota/ instead of 388+ site pages
-    git(tmpDir, ['clone', '--depth', '1', '--filter=blob:none', '--sparse', '--branch', 'main', REPO_URL, '.']);
+    git(tmpDir, ['clone', '--depth', '1', '--filter=blob:none', '--sparse', '--branch', 'main', SITE_REPO_URL, '.']);
     git(tmpDir, ['sparse-checkout', 'set', '--no-cone', '/quota']);
 
     const quotaDir = path.join(tmpDir, 'quota');
     fs.mkdirSync(quotaDir, { recursive: true });
-    fs.writeFileSync(path.join(quotaDir, 'snapshot.enc.json'), JSON.stringify(encrypted, null, 2) + '\n');
-
-    if (WITH_HTML) {
-      fs.copyFileSync(path.join(__dirname, 'quota-remote.html'), path.join(quotaDir, 'index.html'));
-      const bgSrc = path.join(__dirname, 'mountain-ridge-bg.jpg');
-      if (fs.existsSync(bgSrc)) {
-        fs.copyFileSync(bgSrc, path.join(quotaDir, 'mountain-ridge-bg.jpg'));
-      }
+    fs.writeFileSync(path.join(quotaDir, 'snapshot.enc.json'), encJson);
+    fs.copyFileSync(path.join(__dirname, 'quota-remote.html'), path.join(quotaDir, 'index.html'));
+    const bgSrc = path.join(__dirname, 'mountain-ridge-bg.jpg');
+    if (fs.existsSync(bgSrc)) {
+      fs.copyFileSync(bgSrc, path.join(quotaDir, 'mountain-ridge-bg.jpg'));
     }
 
     git(tmpDir, ['add', 'quota/']);
     const status = git(tmpDir, ['status', '--porcelain']);
     if (!status) {
-      console.log('[gkd-quota-publish] No changes to publish.');
+      console.log('[gkd-quota-publish] No HTML changes to publish.');
       return;
     }
 
-    git(tmpDir, ['commit', '-m', WITH_HTML ? 'feat(quota): publish admin-only GuruKulaDesam Quota Monitor' : 'chore(quota): refresh encrypted 30m quota snapshot']);
+    git(tmpDir, ['commit', '-m', 'feat(quota): update admin-only GuruKulaDesam Quota Monitor UI']);
 
     // Rebase-retry in case a parallel site job pushed to main
     for (let attempt = 1; attempt <= 3; attempt++) {
