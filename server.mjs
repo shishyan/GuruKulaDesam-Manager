@@ -507,9 +507,21 @@ function calculateDailyBurnRate(accounts, history) {
   const cutoff24h = now - 24 * 3_600_000;
   const recent = history.filter((h) => h.ts >= cutoff24h);
 
-  if (recent.length >= 2) {
+  // Baseline: observed daily burn across all accounts from their actual current weekly cycles
+  let inferredDaily = 0;
+  for (const a of accounts) {
+    const factor = a.tierScale?.factor ?? 1.0;
+    const usedEq = Math.max(0, (100 - a.combined.weeklyPct) * factor);
+    if (usedEq <= 0.1) continue;
+    const elapsedDays = Math.max(0.5, 7 - a.combined.weeklyHoursLeft / 24);
+    inferredDaily += usedEq / elapsedDays;
+  }
+  const weeklyObservedDaily = Math.max(10, inferredDaily);
+
+  // Only switch to 24h-live-tracking once we have >= 12 hours of clean live-polled history
+  if (recent.length >= 4) {
     const spanHours = (recent[recent.length - 1].ts - recent[0].ts) / 3_600_000;
-    if (spanHours >= 2.0) {
+    if (spanHours >= 12.0) {
       let totalBurnEq = 0;
       for (let i = 1; i < recent.length; i++) {
         const prev = recent[i - 1].accounts || {};
@@ -517,12 +529,12 @@ function calculateDailyBurnRate(accounts, history) {
         for (const [email, val] of Object.entries(curr)) {
           if (prev[email] && typeof prev[email].wkEq === 'number' && typeof val.wkEq === 'number') {
             const drop = prev[email].wkEq - val.wkEq;
-            // Only count downward consumption; ignore upward weekly resets
-            if (drop > 0 && drop < 80) totalBurnEq += drop;
+            // Only count normal downward consumption; ignore weekly resets & stale-cache jumps
+            if (drop > 0 && drop < 35) totalBurnEq += drop;
           }
         }
       }
-      if (totalBurnEq > 0.5) {
+      if (totalBurnEq > 1.0) {
         const perDay = (totalBurnEq / spanHours) * 24;
         return {
           rawDailyBurnEq: Math.round(perDay * 10) / 10,
@@ -533,17 +545,8 @@ function calculateDailyBurnRate(accounts, history) {
     }
   }
 
-  // Fallback: compute observed daily burn across all accounts from their current weekly cycles
-  let inferredDaily = 0;
-  for (const a of accounts) {
-    const factor = a.tierScale?.factor ?? 1.0;
-    const usedEq = Math.max(0, (100 - a.combined.weeklyPct) * factor);
-    if (usedEq <= 0.1) continue;
-    const elapsedDays = Math.max(0.5, 7 - a.combined.weeklyHoursLeft / 24);
-    inferredDaily += usedEq / elapsedDays;
-  }
   return {
-    rawDailyBurnEq: Math.round(Math.max(10, inferredDaily) * 10) / 10,
+    rawDailyBurnEq: Math.round(weeklyObservedDaily * 10) / 10,
     source: 'weekly-cycle-observed',
     spanHours: null,
   };
