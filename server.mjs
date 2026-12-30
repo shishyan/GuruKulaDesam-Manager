@@ -1,6 +1,6 @@
 #!/usr/lib/antigravity-manager/resources/standalone/node/node
 /**
- * GuruKulaDesam Manager — Local Account & Gemini Quota Server
+ * GuruKulaDesam Quota Monitor — Local Account & Gemini Quota Server
  * -----------------------------------------------------------
  * Permanent localhost server on 127.0.0.1:47890 for tracking your
  * currently active account, live Gemini 5-Hour & Weekly quotas
@@ -389,7 +389,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/health') {
       return sendJson(req, res, 200, {
         ok: true,
-        app: 'GuruKulaDesam Manager',
+        app: 'GuruKulaDesam Quota Monitor',
         version: '1.1.0',
         host: os.hostname(),
         refreshIntervalMinutes: 30,
@@ -468,6 +468,6 @@ setInterval(() => {
 }, REFRESH_INTERVAL_MS);
 
 server.listen(PORT, HOST, () => {
-  console.log(`[GuruKulaDesam Manager] Listening on http://${HOST}:${PORT}/ (30m auto-refresh active)`);
+  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (30m auto-refresh active)`);
   ensureCoreRunning().catch(() => {});
 });

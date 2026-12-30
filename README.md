@@ -1,4 +1,4 @@
-# GuruKulaDesam Manager
+# GuruKulaDesam Quota Monitor
 
 Clean, focused manual account switcher and live 5-Hour / Weekly quota monitor for **Guru Kula Desam**.
 
