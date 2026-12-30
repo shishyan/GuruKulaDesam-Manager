@@ -35,6 +35,8 @@ const BUFFER_MULTIPLIER = 1.10; // +10% safety margin on consumption rate
 
 const RUNTIME_NODE = '/usr/lib/antigravity-manager/resources/standalone/node/node';
 const RUNTIME_CLI = '/usr/lib/antigravity-manager/resources/standalone/cli/main.cjs';
+const CORE_SOCKET_PATH = path.join(os.homedir(), '.antigravity-agent', 'runtime', 'core-v1.sock');
+const LIVE_REFRESH_TTL_MS = 5 * 60 * 1000; // Pull fresh live Google quota at least every 5 min
 const CLASSIC_STORAGE_PATH = path.join(os.homedir(), '.config', 'Antigravity', 'app_storage.json');
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'GuruKulaDesam-Manager');
 const TIERS_FILE = path.join(CONFIG_DIR, 'account-tiers.json');
@@ -174,6 +176,81 @@ async function ensureCoreRunning() {
   return started.ok;
 }
 
+function callCoreRpc(route, jsonBody, timeoutMs = 25_000) {
+  return new Promise((resolve, reject) => {
+    if (!fs.existsSync(CORE_SOCKET_PATH)) {
+      reject(new Error('Core runtime socket not available'));
+      return;
+    }
+    const payload = JSON.stringify({ json: jsonBody });
+    const req = http.request(
+      {
+        socketPath: CORE_SOCKET_PATH,
+        path: `/rpc/${route}`,
+        method: 'POST',
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+        },
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (c) => { data += c; });
+        res.on('end', () => {
+          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+            try {
+              const parsed = JSON.parse(data);
+              resolve(parsed?.json ?? parsed);
+            } catch (e) {
+              reject(e);
+            }
+          } else {
+            reject(new Error(`Core RPC ${route} HTTP ${res.statusCode}: ${data.slice(0, 160)}`));
+          }
+        });
+      },
+    );
+    req.on('timeout', () => { req.destroy(new Error(`Core RPC ${route} timed out`)); });
+    req.on('error', reject);
+    req.end(payload);
+  });
+}
+
+let lastLiveRefreshAt = 0;
+let liveRefreshInFlight = null;
+
+async function refreshAllAccountsLive(force = false) {
+  const now = Date.now();
+  if (!force && now - lastLiveRefreshAt < LIVE_REFRESH_TTL_MS) return false;
+  if (liveRefreshInFlight) return liveRefreshInFlight;
+
+  liveRefreshInFlight = (async () => {
+    try {
+      await ensureCoreRunning();
+      const views = await callCoreRpc('accountViews', undefined, 10_000);
+      if (!Array.isArray(views) || views.length === 0) return false;
+      // Refresh in parallel batches of 3 so all 6 accounts pull live Google quota in ~10s
+      const CONCURRENCY = 3;
+      for (let i = 0; i < views.length; i += CONCURRENCY) {
+        const batch = views.slice(i, i + CONCURRENCY);
+        await Promise.allSettled(
+          batch.map((v) => callCoreRpc('accountRefreshQuota', { accountId: v.id }, 25_000)),
+        );
+      }
+      lastLiveRefreshAt = Date.now();
+      return true;
+    } catch (err) {
+      console.warn('[gkd-manager] Live quota refresh warning:', err?.message || err);
+      return false;
+    } finally {
+      liveRefreshInFlight = null;
+    }
+  })();
+
+  return liveRefreshInFlight;
+}
+
 function safeJson(txt, fallback = null) {
   if (!txt) return fallback;
   try {
@@ -275,7 +352,8 @@ function computeCombinedMetrics(account) {
   const surplusPct = Math.round((wk - pacePct) * 10) / 10;
 
   let alertState = null;
-  if (h5 < 5) alertState = 'tap-closed';
+  if (wk < 2) alertState = 'weekly-empty';
+  else if (h5 < 5) alertState = 'tap-closed';
   else if (wk < 25) alertState = 'weekly-low';
   else if (surplusPct >= 25 && weeklyHoursLeft <= 72) alertState = 'use-soon';
 
@@ -407,27 +485,30 @@ function calculateDailyBurnRate(accounts, history) {
 function buildOptimalPath(accounts) {
   const activePool = accounts.filter((a) => !a.isForbidden);
   const scored = [...activePool].sort((a, b) => {
-    const tDiff = (TIER_PRIORITY[a.planTier] ?? 9) - (TIER_PRIORITY[b.planTier] ?? 9);
-    if (tDiff !== 0) return tDiff;
-
+    // 1. Usable RIGHT NOW (both 5h tap and weekly tank open) ALWAYS beats locked/empty accounts!
     const aOpen = a.combined.fiveHourPct >= 5 && a.combined.weeklyPct >= 5;
     const bOpen = b.combined.fiveHourPct >= 5 && b.combined.weeklyPct >= 5;
     if (aOpen !== bOpen) return aOpen ? -1 : 1;
 
-    // Within open accounts of the same tier: use expiring surplus first!
+    // 2. Within open accounts (or within locked accounts): Ultra first -> Pro -> Free
+    const tDiff = (TIER_PRIORITY[a.planTier] ?? 9) - (TIER_PRIORITY[b.planTier] ?? 9);
+    if (tDiff !== 0) return tDiff;
+
+    // 3. Within open accounts of the same tier: use expiring surplus first!
     const aExpiring = a.combined.weeklyHoursLeft <= 72 && a.combined.weeklyPct >= 25;
     const bExpiring = b.combined.weeklyHoursLeft <= 72 && b.combined.weeklyPct >= 25;
     if (aExpiring !== bExpiring) return aExpiring ? -1 : 1;
     if (aExpiring && bExpiring) return a.combined.weeklyHoursLeft - b.combined.weeklyHoursLeft;
 
-    // Otherwise highest weekly remaining first
+    // 4. Otherwise highest weekly remaining first
     return b.combined.weeklyPct - a.combined.weeklyPct;
   });
 
   return scored.map((a, idx) => {
     let reason = '';
-    if (a.planTier !== 'ultra') reason = 'Pro reserve (use after Ultra)';
+    if (a.combined.alertState === 'weekly-empty') reason = 'Weekly quota empty until refill';
     else if (a.combined.alertState === 'tap-closed') reason = '5h tap cooling down';
+    else if (a.planTier !== 'ultra') reason = 'Open Pro reserve (ready now)';
     else if (a.combined.weeklyHoursLeft <= 72 && a.combined.weeklyPct >= 25) reason = 'Expires soonest — use first';
     else if (a.combined.weeklyPct < 25) reason = 'Save for last Ultra stretch';
     else reason = 'Healthy Ultra tank';
@@ -947,8 +1028,11 @@ function simulateUnifiedPool(accounts, dailyBurnInfo) {
   };
 }
 
-async function getAccountsPayload() {
+async function getAccountsPayload({ forceLiveRefresh = false } = {}) {
   await ensureCoreRunning();
+
+  // Pull real live Google quotas if forced or older than 5 minutes (prevents frozen cache!)
+  await refreshAllAccountsLive(forceLiveRefresh);
 
   const [listRes, curClassicRes, curIdeRes, curAgyRes, statusRes] = await Promise.all([
     runCli(['account', 'list']),
@@ -1024,15 +1108,21 @@ async function getAccountsPayload() {
   lastPollAt = Date.now();
   evaluateEarlyWarnings(accounts, nextPreferredEmail);
 
+  const observedTsList = (Array.isArray(rawList) ? rawList : [])
+    .map((a) => a?.quota?.quota_groups?.[0]?.buckets?.[0]?.observed_at)
+    .filter((t) => Number.isFinite(t) && t > 0);
+  const newestObservedMs = observedTsList.length ? Math.max(...observedTsList) : lastPollAt;
+
   return {
     accounts,
-    currentEmail: activeClassicEmail || activeIdeEmail || activeAgyEmail || null,
+    currentEmail: singleCurrentEmail || null,
     nextPreferredEmail,
     unifiedPool,
     optimalPath,
     serviceStatus: statusRes.stdout || statusRes.stderr || 'unknown',
     refreshIntervalMs: REFRESH_INTERVAL_MS,
     checkedAt: new Date(lastPollAt).toISOString(),
+    quotaObservedAt: new Date(newestObservedMs).toISOString(),
   };
 }
 
@@ -1102,7 +1192,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/accounts' && req.method === 'GET') {
-      return sendJson(req, res, 200, await getAccountsPayload());
+      const force = url.searchParams.get('refresh') === '1' || url.searchParams.get('force') === '1';
+      return sendJson(req, res, 200, await getAccountsPayload({ forceLiveRefresh: force }));
     }
 
     if (pathname === '/api/accounts/tier' && req.method === 'POST') {
@@ -1170,12 +1261,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Background 10-minute early-warning watch + quota history tracking
+// Background 10-minute live Google quota refresh + early-warning watch + history tracking
 setInterval(() => {
-  getAccountsPayload().catch(() => {});
+  getAccountsPayload({ forceLiveRefresh: true }).catch(() => {});
 }, ALERT_WATCH_INTERVAL_MS);
 
 server.listen(PORT, HOST, () => {
-  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (10m early-warning watch + 30m UI/cloud sync)`);
-  ensureCoreRunning().then(() => getAccountsPayload().catch(() => {})).catch(() => {});
+  console.log(`[GuruKulaDesam Quota Monitor] Listening on http://${HOST}:${PORT}/ (10m live Google sync + early-warning watch)`);
+  ensureCoreRunning().then(() => getAccountsPayload({ forceLiveRefresh: true }).catch(() => {})).catch(() => {});
 });

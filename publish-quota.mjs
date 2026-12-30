@@ -20,7 +20,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'GuruKulaDesam-Manager');
 const PASS_FILE = path.join(CONFIG_DIR, 'admin-passphrase');
 const REPO_URL = 'https://github.com/shishyan/Vedic-Wisdom-Institute.git';
-const LOCAL_API = 'http://127.0.0.1:47890/api/accounts';
+const LOCAL_API = 'http://127.0.0.1:47890/api/accounts?refresh=1';
 const WITH_HTML = process.argv.includes('--with-html');
 
 function getOrCreatePassphrase() {
@@ -66,13 +66,14 @@ function git(cwd, args) {
 async function main() {
   const passphrase = getOrCreatePassphrase();
 
-  const res = await fetch(LOCAL_API, { signal: AbortSignal.timeout(15_000) });
+  const res = await fetch(LOCAL_API, { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`Local quota API returned HTTP ${res.status}`);
   const live = await res.json();
 
   // Strip to strictly read-only quota display fields (zero credentials)
   const sanitized = {
     checkedAt: live.checkedAt,
+    quotaObservedAt: live.quotaObservedAt || live.checkedAt,
     currentEmail: live.currentEmail,
     nextPreferredEmail: live.nextPreferredEmail,
     unifiedPool: live.unifiedPool,
